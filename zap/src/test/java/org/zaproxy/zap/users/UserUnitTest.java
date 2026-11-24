@@ -341,13 +341,13 @@ class UserUnitTest {
     }
 
     @Test
-    void shouldNotifyListenerOnFailedVerificationAfterAuthentication() {
+    void shouldNotifyListenerAndNotUseSessionOnFailedVerificationAfterAuthentication() {
         // Given
         User user = spy(new User(CONTEXT_ID, USER_NAME));
-        doReturn(mockedContext).when(user).getContext();
-        doReturn(true, false).when(user).requiresAuthentication();
+        WebSession session = mock(WebSession.class);
         doAnswer(
                         invocation -> {
+                            user.setAuthenticatedSession(session);
                             user.getAuthenticationState()
                                     .setLastAuthFailure("User is not authenticated");
                             return null;
@@ -363,6 +363,8 @@ class UserUnitTest {
         verify(listener).onAuthenticationRequestStart(user, message);
         verify(listener).onAuthenticationRequestFailure(user, message);
         verify(listener, never()).onAuthenticationRequestSuccess(user, message);
+        assertTrue(user.requiresAuthentication());
+        verify(user, never()).processMessageToMatchAuthenticatedSession(message);
     }
 
     @Test

@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import org.apache.commons.httpclient.HttpState;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.parosproxy.paros.control.Control;
@@ -184,25 +185,25 @@ public class User extends Enableable {
                         listener -> listener.onAuthenticationRequestStart(this, message));
                 getAuthenticationState().setLastAuthFailure("");
                 this.authenticate();
-                if (this.requiresAuthentication()) {
-                    LOGGER.info("Authentication failed for user: {}", name);
+                boolean noSession = this.requiresAuthentication();
+                String lastAuthFailure = getAuthenticationState().getLastAuthFailure();
+                boolean hasFailure = StringUtils.isNotEmpty(lastAuthFailure);
+                if (noSession || hasFailure) {
+                    if (hasFailure) {
+                        LOGGER.info(
+                                "Authentication failed for user: {}, reason: {}",
+                                name,
+                                lastAuthFailure);
+                    } else {
+                        LOGGER.info("Authentication failed for user: {}", name);
+                    }
+                    authenticatedSession = null;
                     notifyAuthenticationListeners(
                             listener -> listener.onAuthenticationRequestFailure(this, message));
                     return;
                 }
-                String lastAuthFailure = getAuthenticationState().getLastAuthFailure();
-                if (lastAuthFailure != null && !lastAuthFailure.isEmpty()) {
-                    // The method returned a session but the verification failed.
-                    LOGGER.info(
-                            "Authentication failed for user: {}, reason: {}",
-                            name,
-                            lastAuthFailure);
-                    notifyAuthenticationListeners(
-                            listener -> listener.onAuthenticationRequestFailure(this, message));
-                } else {
-                    notifyAuthenticationListeners(
-                            listener -> listener.onAuthenticationRequestSuccess(this, message));
-                }
+                notifyAuthenticationListeners(
+                        listener -> listener.onAuthenticationRequestSuccess(this, message));
             }
         }
         processMessageToMatchAuthenticatedSession(message);
