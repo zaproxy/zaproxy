@@ -194,6 +194,10 @@ System.getenv("GITHUB_REF")?.let { ref ->
         eventType.set("main-release")
     }
 
+    prepareNextDevIter.configure {
+        mustRunAfter(handleMainRelease)
+    }
+
     tasks.register("handleReleaseFromGitHubRef") {
         if (targetTag.startsWith("w")) {
             dependsOn(handleWeeklyRelease)
