@@ -53,6 +53,7 @@ public final class LangImporter {
 
         int langFileCount = 0;
         String message = "";
+        Path installDir = Paths.get(Constant.getZapInstall()).toAbsolutePath().normalize();
 
         File F = new File(languagePack);
         try (ZipFile zipFile = new ZipFile(F.getAbsolutePath())) {
@@ -69,10 +70,16 @@ public final class LangImporter {
                         byte[] buffer = new byte[2048];
                         String name = zipEntry.getName();
 
-                        if (includedFilesPattern.matcher(name).find()) {
+                        if (includedFilesPattern.matcher(name).matches()) {
+                            Path outputFile = installDir.resolve(name).normalize();
+                            if (!outputFile.startsWith(installDir)) {
+                                LOGGER.warn(
+                                        "Skipping language pack entry outside install dir: {}",
+                                        name);
+                                continue;
+                            }
                             langFileCount++;
 
-                            Path outputFile = Paths.get(Constant.getZapInstall(), name);
                             try (BufferedOutputStream bos =
                                     new BufferedOutputStream(
                                             Files.newOutputStream(outputFile), buffer.length)) {
