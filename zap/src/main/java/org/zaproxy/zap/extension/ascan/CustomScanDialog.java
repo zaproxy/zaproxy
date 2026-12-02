@@ -34,10 +34,12 @@ import java.awt.event.WindowEvent;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
@@ -130,10 +132,31 @@ public class CustomScanDialog extends StandardFieldsDialog {
     private TechSet techTreeState;
     private String scanPolicyName;
     private ScanPolicy scanPolicy = null;
+
+    /**
+     * The name of the effective default policy when the dialog was last initialised, to use the new
+     * default policy when it changes, only if {@link #followDefaultPolicy}.
+     */
+    private String defaultPolicyName;
+
     private OptionsVariantPanel variantPanel = null;
     private List<CustomScanPanel> customPanels = null;
     private boolean showingAdvTabs = true;
-    private ScanPolicyPanel policyPanel;
+
+    /**
+     * The editor shown in the Policy tab, the one provided by the pluggable scan policy manager or,
+     * if none, the core panel.
+     */
+    private ScanPolicyEditor policyEditor;
+
+    /**
+     * Whether the selected policy should be replaced with the default policy when that changes, the
+     * case when the editor is provided by the pluggable scan policy manager.
+     */
+    private boolean followDefaultPolicy;
+
+    /** Whether the policy has been set in the {@link #policyEditor} since created or reset. */
+    private boolean policyEditorInitialised;
 
     public CustomScanDialog(
             ExtensionActiveScan ext,
@@ -145,9 +168,20 @@ public class CustomScanDialog extends StandardFieldsDialog {
 
         this.extension = ext;
         this.customPanels = customPanels;
-        this.policyPanel =
-                new ScanPolicyPanel(
-                        this, extension, Constant.messages.getString("ascan.custom.tab.policy"));
+        this.policyEditor = extension.getPolicyManager().createScanPolicyEditor(this);
+        this.followDefaultPolicy = policyEditor != null;
+        if (policyEditor == null) {
+            this.policyEditor =
+                    new ScanPolicyPanel(
+                            this,
+                            extension,
+                            Constant.messages.getString("ascan.custom.tab.policy"));
+        } else {
+            // Bigger, the editor of the pluggable manager shows more details.
+            Dimension size = new Dimension(950, 650);
+            setSize(size);
+            ((JComponent) getContentPane()).setPreferredSize(size);
+        }
         this.filterPanel = new FilterPanel();
         addWindowListener(
                 new WindowAdapter() {
@@ -158,7 +192,7 @@ public class CustomScanDialog extends StandardFieldsDialog {
                     }
                 });
         // The first time init to the default options set, after that keep own copies
-        reset(false);
+        reset(false, true);
     }
 
     public void init(Target target) {
@@ -174,6 +208,20 @@ public class CustomScanDialog extends StandardFieldsDialog {
         getRequestField().getHighlighter().removeAllHighlights();
         this.headerLength = -1;
         this.urlPathStart = -1;
+
+        if (followDefaultPolicy) {
+            // With the editor of the pluggable manager the policy selected in the dialog is only
+            // used until the default policy changes, and while it exists.
+            String currentDefaultPolicyName = extension.getPolicyManager().getDefaultPolicyName();
+            if (!Objects.equals(currentDefaultPolicyName, defaultPolicyName)
+                    || (scanPolicyName != null
+                            && !extension.getPolicyManager().hasPolicy(scanPolicyName))) {
+                defaultPolicyName = currentDefaultPolicyName;
+                scanPolicyName = null;
+                scanPolicy = null;
+                policyEditorInitialised = false;
+            }
+        }
 
         if (scanPolicyName != null && extension.getPolicyManager().hasPolicy(scanPolicyName)) {
             try {
@@ -257,8 +305,11 @@ public class CustomScanDialog extends StandardFieldsDialog {
         getTechTree().refresh();
         setTechSet(techTreeState);
 
-        policyPanel.initScanPolicy(scanPolicy);
-        this.setCustomTabPanel(4, policyPanel);
+        if (!policyEditorInitialised) {
+            policyEditor.setScanPolicy(scanPolicy);
+            policyEditorInitialised = true;
+        }
+        this.setCustomTabPanel(4, policyEditor.getPanel());
 
         // Filter panel
         this.filterPanel.resetFilterPanel(target);
@@ -295,7 +346,7 @@ public class CustomScanDialog extends StandardFieldsDialog {
         String policyName = getStringValue(FIELD_POLICY);
         try {
             scanPolicy = extension.getPolicyManager().getPolicy(policyName);
-            policyPanel.setScanPolicy(scanPolicy);
+            policyEditor.setScanPolicy(scanPolicy);
 
             scanPolicyName = policyName;
         } catch (ConfigurationException e) {
@@ -769,12 +820,22 @@ public class CustomScanDialog extends StandardFieldsDialog {
         return false;
     }
 
-    private void reset(boolean refreshUi) {
+    /**
+     * Resets the dialogue.
+     *
+     * @param refreshUi {@code true} if the UI should be refreshed.
+     * @param resetPolicyEditor {@code true} if the policy being edited in the {@link #policyEditor}
+     *     should be discarded, done when the user resets the dialogue but not when the ZAP session
+     *     changes, as the policy is not specific to the session.
+     */
+    private void reset(boolean refreshUi, boolean resetPolicyEditor) {
         scannerParam = (ScannerParam) extension.getScannerParam().clone();
         techTreeState = null;
 
         if (refreshUi) {
-            policyPanel.resetAndSetPolicy(scanPolicyName);
+            if (resetPolicyEditor) {
+                policyEditorInitialised = false;
+            }
             init(target);
             repaint();
         }
@@ -794,7 +855,7 @@ public class CustomScanDialog extends StandardFieldsDialog {
                     new java.awt.event.ActionListener() {
                         @Override
                         public void actionPerformed(java.awt.event.ActionEvent e) {
-                            reset(true);
+                            reset(true, true);
                         }
                     });
 
@@ -814,7 +875,7 @@ public class CustomScanDialog extends StandardFieldsDialog {
         if (!this.getBoolValue(FIELD_ADVANCED)) {
             contextSpecificObjects.add(scanPolicy);
         } else {
-            contextSpecificObjects.add(policyPanel.getScanPolicy());
+            contextSpecificObjects.add(policyEditor.getScanPolicy());
 
             if (target == null && this.customPanels != null) {
                 // One of the custom scan panels must have specified a target
@@ -973,7 +1034,8 @@ public class CustomScanDialog extends StandardFieldsDialog {
      * An {@code AbstractParamContainerPanel} that allows to configure {@link ScanPolicy scan
      * policies}.
      */
-    private static class ScanPolicyPanel extends AbstractParamContainerPanel {
+    private static class ScanPolicyPanel extends AbstractParamContainerPanel
+            implements ScanPolicyEditor {
 
         private static final long serialVersionUID = -7997974525786756431L;
 
@@ -1020,32 +1082,19 @@ public class CustomScanDialog extends StandardFieldsDialog {
             scanPolicy = null;
         }
 
-        /**
-         * Initialises the panel with the given policy.
-         *
-         * <p>Successive calls have no effect.
-         *
-         * @param scanPolicy the scan policy.
-         * @see #setScanPolicy(ScanPolicy)
-         * @see #resetAndSetPolicy(String)
-         */
-        void initScanPolicy(ScanPolicy scanPolicy) {
-            if (this.scanPolicy != null || scanPolicy == null) {
-                return;
-            }
-
-            this.scanPolicy = scanPolicy;
-            setScanPolicy(scanPolicy);
+        @Override
+        public JComponent getPanel() {
+            return this;
         }
 
-        public void resetAndSetPolicy(String scanPolicyName) {
-            policyAllCategoryPanel.reloadPolicies(scanPolicyName);
-        }
-
+        @Override
         public void setScanPolicy(ScanPolicy scanPolicy) {
+            // Reload to include any policies added or removed meanwhile.
+            policyAllCategoryPanel.reloadPolicies(scanPolicy.getName());
             policyAllCategoryPanel.setScanPolicy(scanPolicy);
         }
 
+        @Override
         public ScanPolicy getScanPolicy() {
             return scanPolicy;
         }
@@ -1058,6 +1107,7 @@ public class CustomScanDialog extends StandardFieldsDialog {
      */
     void reset() {
         target = null;
-        reset(true);
+        // The Policy tab's state is kept, it's not specific to the ZAP session.
+        reset(true, false);
     }
 }
