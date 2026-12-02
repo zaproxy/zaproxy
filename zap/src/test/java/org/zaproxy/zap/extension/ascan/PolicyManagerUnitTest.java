@@ -21,12 +21,16 @@ package org.zaproxy.zap.extension.ascan;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.File;
@@ -172,6 +176,53 @@ class PolicyManagerUnitTest extends WithConfigsTest {
     }
 
     @Test
+    void shouldUseConfiguredPolicyAsDefaultNameIfProvidedByPluggableManager() {
+        // Given
+        PluggableScanPolicyManager pluggable = pluggableManager("a", "b");
+        PolicyManager policyManager = new PolicyManager(activeScanWith(pluggable, "b", "a"));
+        // When
+        String name = policyManager.getDefaultPolicyName();
+        // Then
+        assertEquals("b", name);
+    }
+
+    @Test
+    void shouldUsePluggableDefaultNameIfConfiguredPolicyNotProvided() {
+        // Given
+        PluggableScanPolicyManager pluggable = pluggableManager("a", "b");
+        when(pluggable.getDefaultPolicyName()).thenReturn("b", "a");
+        PolicyManager policyManager = new PolicyManager(activeScanWith(pluggable, "other", "a"));
+        // When
+        String name = policyManager.getDefaultPolicyName();
+        String changedName = policyManager.getDefaultPolicyName();
+        // Then
+        assertEquals("b", name);
+        assertEquals("a", changedName);
+    }
+
+    @Test
+    void shouldUseFirstPluggablePolicyNameIfNoDefaultProvided() {
+        // Given
+        PluggableScanPolicyManager pluggable = pluggableManager("a", "b");
+        when(pluggable.getDefaultPolicyName()).thenReturn("unknown");
+        PolicyManager policyManager = new PolicyManager(activeScanWith(pluggable, "other", "b"));
+        // When
+        String name = policyManager.getDefaultPolicyName();
+        // Then
+        assertEquals("a", name);
+    }
+
+    @Test
+    void shouldUseConfiguredPolicyAsDefaultNameWithoutPluggableManager() {
+        // Given
+        PolicyManager policyManager = new PolicyManager(activeScanWith(null, "other", "a"));
+        // When
+        String name = policyManager.getDefaultPolicyName();
+        // Then
+        assertEquals("other", name);
+    }
+
+    @Test
     void shouldFailToLoadUnknownPluggablePolicy() {
         // Given
         PluggableScanPolicyManager pluggable = pluggableManager("a");
@@ -311,6 +362,53 @@ class PolicyManagerUnitTest extends WithConfigsTest {
 
         @Override
         public void scan() {}
+    }
+
+    @Test
+    void shouldCreateScanPolicyEditorFromPluggableManager() {
+        // Given
+        PluggableScanPolicyManager pluggable = pluggableManager("a");
+        ScanPolicyEditor editor = mock(ScanPolicyEditor.class);
+        when(pluggable.createScanPolicyEditor(any())).thenReturn(editor);
+        PolicyManager policyManager = new PolicyManager(activeScanWith(pluggable, "a", "a"));
+        // When
+        ScanPolicyEditor created = policyManager.createScanPolicyEditor(null);
+        // Then
+        assertSame(editor, created);
+    }
+
+    @Test
+    void shouldNotCreateScanPolicyEditorWithoutPluggableManager() {
+        // Given
+        PolicyManager policyManager = new PolicyManager(activeScanWith(null, "a", "a"));
+        // When
+        ScanPolicyEditor created = policyManager.createScanPolicyEditor(null);
+        // Then
+        assertNull(created);
+    }
+
+    @Test
+    void shouldNotCreateScanPolicyEditorIfPluggableManagerProvidesNoPolicies() {
+        // Given
+        PluggableScanPolicyManager pluggable = pluggableManager();
+        PolicyManager policyManager = new PolicyManager(activeScanWith(pluggable, "a", "a"));
+        // When
+        ScanPolicyEditor created = policyManager.createScanPolicyEditor(null);
+        // Then
+        assertNull(created);
+        verify(pluggable, never()).createScanPolicyEditor(any());
+    }
+
+    @Test
+    void shouldNotCreateScanPolicyEditorIfPluggableManagerFails() {
+        // Given
+        PluggableScanPolicyManager pluggable = pluggableManager("a");
+        when(pluggable.createScanPolicyEditor(any())).thenThrow(new RuntimeException("test"));
+        PolicyManager policyManager = new PolicyManager(activeScanWith(pluggable, "a", "a"));
+        // When
+        ScanPolicyEditor created = policyManager.createScanPolicyEditor(null);
+        // Then
+        assertNull(created);
     }
 
     private static PluggableScanPolicyManager pluggableManager(String... names) {
