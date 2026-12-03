@@ -30,10 +30,12 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.parosproxy.paros.Constant;
 import org.parosproxy.paros.control.Control;
+import org.parosproxy.paros.control.Control.Mode;
 import org.parosproxy.paros.db.RecordContext;
 import org.parosproxy.paros.extension.Extension;
 import org.parosproxy.paros.extension.ExtensionAdaptor;
 import org.parosproxy.paros.extension.ExtensionHook;
+import org.parosproxy.paros.extension.SessionChangedListener;
 import org.parosproxy.paros.model.Session;
 import org.zaproxy.zap.authentication.AuthenticationMethodType;
 import org.zaproxy.zap.control.ExtensionFactory;
@@ -141,8 +143,9 @@ public class ExtensionUserManagement extends ExtensionAdaptor
         super.hook(extensionHook);
         // Register this as a context data factory
         extensionHook.addContextDataFactory(this);
+        extensionHook.addSessionListener(new SessionChangedListenerImpl());
 
-        if (getView() != null) {
+        if (hasView()) {
             // Factory for generating Session Context Users panels
             extensionHook.getHookView().addContextPanelFactory(this);
         }
@@ -221,15 +224,38 @@ public class ExtensionUserManagement extends ExtensionAdaptor
     }
 
     @Override
-    public void discardContexts() {
-        this.contextManagers.clear();
-        this.userPanelsMap.clear();
-    }
+    public void discardContexts() {}
 
     @Override
     public void discardContext(Context ctx) {
         this.contextManagers.remove(ctx.getId());
         this.userPanelsMap.remove(ctx.getId());
+    }
+
+    private class SessionChangedListenerImpl implements SessionChangedListener {
+
+        @Override
+        public void sessionAboutToChange(Session session) {
+            contextManagers.clear();
+            if (hasView()) {
+                userPanelsMap.clear();
+            }
+        }
+
+        @Override
+        public void sessionChanged(Session session) {
+            // Nothing to do.
+        }
+
+        @Override
+        public void sessionScopeChanged(Session session) {
+            // Nothing to do.
+        }
+
+        @Override
+        public void sessionModeChanged(Mode mode) {
+            // Nothing to do.
+        }
     }
 
     @Override
