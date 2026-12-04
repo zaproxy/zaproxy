@@ -33,10 +33,12 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.parosproxy.paros.Constant;
 import org.parosproxy.paros.control.Control;
+import org.parosproxy.paros.control.Control.Mode;
 import org.parosproxy.paros.db.RecordContext;
 import org.parosproxy.paros.extension.Extension;
 import org.parosproxy.paros.extension.ExtensionAdaptor;
 import org.parosproxy.paros.extension.ExtensionHook;
+import org.parosproxy.paros.extension.SessionChangedListener;
 import org.parosproxy.paros.model.Model;
 import org.parosproxy.paros.model.Session;
 import org.parosproxy.paros.network.HttpMessage;
@@ -128,8 +130,9 @@ public class ExtensionForcedUser extends ExtensionAdaptor
 
         // Register this where needed
         extensionHook.addContextDataFactory(this);
+        extensionHook.addSessionListener(new SessionChangedListenerImpl());
 
-        if (getView() != null) {
+        if (hasView()) {
             // Factory for generating Session Context UserAuth panels
             extensionHook.getHookView().addContextPanelFactory(this);
 
@@ -149,7 +152,7 @@ public class ExtensionForcedUser extends ExtensionAdaptor
     }
 
     private void updateForcedUserModeToggleButtonEnabledState() {
-        if (getView() != null) {
+        if (hasView()) {
             forcedUserModeButton.setSelected(forcedUserModeEnabled);
             forcedUserModeMenuItem.setSelected(forcedUserModeEnabled);
             forcedUserModeMenuItem.setToolTipText(
@@ -309,12 +312,7 @@ public class ExtensionForcedUser extends ExtensionAdaptor
     }
 
     @Override
-    public void discardContexts() {
-        this.contextForcedUsersMap.clear();
-        this.contextPanelsMap.clear();
-        // Make sure the status of the toggle button is properly updated when changing the session
-        updateForcedUserModeToggleButtonState();
-    }
+    public void discardContexts() {}
 
     @Override
     public void discardContext(Context ctx) {
@@ -322,6 +320,33 @@ public class ExtensionForcedUser extends ExtensionAdaptor
         this.contextPanelsMap.remove(ctx.getId());
         // Make sure the status of the toggle button is properly updated when changing the session
         updateForcedUserModeToggleButtonState();
+    }
+
+    private class SessionChangedListenerImpl implements SessionChangedListener {
+
+        @Override
+        public void sessionAboutToChange(Session session) {
+            contextForcedUsersMap.clear();
+            if (hasView()) {
+                contextPanelsMap.clear();
+                updateForcedUserModeToggleButtonState();
+            }
+        }
+
+        @Override
+        public void sessionChanged(Session session) {
+            // Nothing to do.
+        }
+
+        @Override
+        public void sessionScopeChanged(Session session) {
+            // Nothing to do.
+        }
+
+        @Override
+        public void sessionModeChanged(Mode mode) {
+            // Nothing to do.
+        }
     }
 
     @Override
