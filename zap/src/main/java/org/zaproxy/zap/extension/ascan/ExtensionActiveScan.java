@@ -20,6 +20,7 @@
 package org.zaproxy.zap.extension.ascan;
 
 import java.awt.Dimension;
+import java.awt.EventQueue;
 import java.awt.event.KeyEvent;
 import java.io.File;
 import java.security.InvalidParameterException;
@@ -100,7 +101,14 @@ public class ExtensionActiveScan extends ExtensionAdaptor
     private final CommandLineArgument[] arguments = new CommandLineArgument[1];
     private final List<AbstractParamPanel> policyPanels = new ArrayList<>();
     private JButton policyButton = null;
-    private CustomScanDialog customScanDialog = null;
+    private volatile CustomScanDialog customScanDialog = null;
+
+    /**
+     * Whether the {@link #customScanDialog} was created while the pluggable manager provided the
+     * policies, to create it again when that changes.
+     */
+    private boolean customScanDialogPluggable;
+
     private PolicyManagerDialog policyManagerDialog = null;
     private PolicyManager policyManager = null;
     private List<CustomScanPanel> customScanPanels = new ArrayList<>();
@@ -109,8 +117,8 @@ public class ExtensionActiveScan extends ExtensionAdaptor
 
     private ActiveScanAPI activeScanApi;
 
-    private PluggableScanPolicyManager pluggableScanPolicyManager;
-    private boolean postInitCalled;
+    private volatile PluggableScanPolicyManager pluggableScanPolicyManager;
+    private volatile boolean postInitCalled;
 
     public ExtensionActiveScan() {
         super(NAME);
@@ -156,6 +164,20 @@ public class ExtensionActiveScan extends ExtensionAdaptor
         if (postInitCalled) {
             manager.register(policyManager);
         }
+        // The manager might provide the Policy tab
+        discardCustomScanDialog();
+    }
+
+    /**
+     * Discards the active scan dialogue, to be created again when next shown, for example, to use
+     * or stop using the Policy tab of a pluggable manager.
+     */
+    private void discardCustomScanDialog() {
+        CustomScanDialog dialog = customScanDialog;
+        customScanDialog = null;
+        if (dialog != null) {
+            EventQueue.invokeLater(dialog::dispose);
+        }
     }
 
     /**
@@ -170,7 +192,33 @@ public class ExtensionActiveScan extends ExtensionAdaptor
         if (manager == this.pluggableScanPolicyManager) {
             manager.unregister();
             this.pluggableScanPolicyManager = null;
+            discardCustomScanDialog();
         }
+    }
+
+    /**
+     * Tells whether or not the scan policies are provided by the registered {@link
+     * PluggableScanPolicyManager}, instead of the core scan policies.
+     *
+     * <p>The case once a manager has been registered and the active scan rules are available. The
+     * manager is still not used if it provides no policies, see {@link
+     * PolicyManager#getPluggableManager()}.
+     *
+     * @return {@code true} if a pluggable manager can provide the policies, {@code false}
+     *     otherwise.
+     */
+    boolean isPluggablePolicyActive() {
+        return postInitCalled && pluggableScanPolicyManager != null;
+    }
+
+    /**
+     * Gets the registered {@link PluggableScanPolicyManager} if it is providing the scan policies.
+     *
+     * @return the manager, or {@code null} if the core scan policies are in use.
+     * @see #isPluggablePolicyActive()
+     */
+    PluggableScanPolicyManager getActivePluggableScanPolicyManager() {
+        return isPluggablePolicyActive() ? pluggableScanPolicyManager : null;
     }
 
     @Override
@@ -180,6 +228,7 @@ public class ExtensionActiveScan extends ExtensionAdaptor
         attackModeScanner = new AttackModeScanner(this);
 
         if (getView() != null) {
+            // Shows the policies of the pluggable manager, if it provides them.
             extensionHook.getHookMenu().addAnalyseMenuItem(getMenuItemPolicy());
             extensionHook.getHookMenu().addToolsMenuItem(getMenuItemCustomScan());
 
@@ -647,6 +696,15 @@ public class ExtensionActiveScan extends ExtensionAdaptor
      * @since 2.8.0.
      */
     public void showCustomScanDialog(Target target) {
+        boolean pluggable = policyManager.getPluggableManager() != null;
+        if (customScanDialog != null
+                && !customScanDialog.isVisible()
+                && customScanDialogPluggable != pluggable) {
+            // The pluggable manager started or stopped providing the policies, it might provide
+            // the Policy tab.
+            customScanDialog.dispose();
+            customScanDialog = null;
+        }
         if (customScanDialog == null) {
             // Work out the tabs
             String[] tabs = CustomScanDialog.STD_TAB_LABELS;
@@ -668,6 +726,7 @@ public class ExtensionActiveScan extends ExtensionAdaptor
                             this.customScanPanels,
                             getView().getMainFrame(),
                             new Dimension(700, 500));
+            customScanDialogPluggable = pluggable;
         }
         if (customScanDialog.isVisible()) {
             customScanDialog.requestFocus();
@@ -696,6 +755,12 @@ public class ExtensionActiveScan extends ExtensionAdaptor
     }
 
     public void showPolicyManagerDialog() {
+        PluggableScanPolicyManager pluggable = policyManager.getPluggableManager();
+        if (pluggable != null) {
+            // The policies are managed elsewhere, e.g. by the Global Scan Policy Manager.
+            pluggable.showPolicyManager();
+            return;
+        }
         if (policyManagerDialog == null) {
             policyManagerDialog = new PolicyManagerDialog(getView().getMainFrame());
             policyManagerDialog.init(this);

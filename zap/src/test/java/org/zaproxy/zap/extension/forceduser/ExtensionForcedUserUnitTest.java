@@ -19,6 +19,10 @@
  */
 package org.zaproxy.zap.extension.forceduser;
 
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.sameInstance;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
@@ -28,10 +32,15 @@ import static org.mockito.Mockito.verify;
 import org.apache.commons.configuration.Configuration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.parosproxy.paros.Constant;
+import org.parosproxy.paros.extension.ExtensionHook;
+import org.parosproxy.paros.extension.SessionChangedListener;
+import org.parosproxy.paros.model.Session;
 import org.zaproxy.zap.WithConfigsTest;
 import org.zaproxy.zap.extension.users.ExtensionUserManagement;
 import org.zaproxy.zap.model.Context;
+import org.zaproxy.zap.users.User;
 import org.zaproxy.zap.utils.I18N;
 import org.zaproxy.zap.utils.ZapXmlConfiguration;
 
@@ -70,5 +79,37 @@ class ExtensionForcedUserUnitTest extends WithConfigsTest {
         assertThrows(
                 IllegalStateException.class,
                 () -> extensionForcedUser.importContextData(context, config));
+    }
+
+    @Test
+    void shouldClearForcedUsersWhenSessionIsAboutToChange() {
+        // Given
+        SessionChangedListener listener = hookAndGetSessionListener();
+        extensionForcedUser.setForcedUser(1, new User(1, "user"));
+        // When
+        listener.sessionAboutToChange(mock(Session.class));
+        // Then
+        assertThat(extensionForcedUser.getForcedUser(1), is(nullValue()));
+    }
+
+    @Test
+    void shouldKeepForcedUsersWhenSessionChanged() {
+        // Given
+        SessionChangedListener listener = hookAndGetSessionListener();
+        User user = new User(1, "user");
+        extensionForcedUser.setForcedUser(1, user);
+        // When
+        listener.sessionChanged(mock(Session.class));
+        // Then
+        assertThat(extensionForcedUser.getForcedUser(1), is(sameInstance(user)));
+    }
+
+    private SessionChangedListener hookAndGetSessionListener() {
+        ExtensionHook extensionHook = mock(ExtensionHook.class);
+        extensionForcedUser.hook(extensionHook);
+        ArgumentCaptor<SessionChangedListener> captor =
+                ArgumentCaptor.forClass(SessionChangedListener.class);
+        verify(extensionHook).addSessionListener(captor.capture());
+        return captor.getValue();
     }
 }

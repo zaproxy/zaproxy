@@ -30,15 +30,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -100,6 +105,19 @@ class UserUnitTest {
         mockedExtension = Mockito.mock(ExtensionAuthentication.class);
         when(mockedExtension.getAuthenticationMethodTypeForIdentifier(anyInt()))
                 .thenReturn(mockedType);
+    }
+
+    private final List<AuthenticationListener> registeredListeners = new ArrayList<>();
+
+    private void registerListener(AuthenticationListener listener) {
+        registeredListeners.add(listener);
+        User.addAuthenticationListener(listener);
+    }
+
+    @AfterEach
+    void tearDown() {
+        registeredListeners.forEach(User::removeAuthenticationListener);
+        registeredListeners.clear();
     }
 
     @Test
@@ -285,5 +303,141 @@ class UserUnitTest {
         user.authenticate();
         // Then
         assertFalse(user.requiresAuthentication());
+    }
+
+    @Test
+    void shouldNotifyListenerOnAuthenticationFailure() {
+        // Given
+        User user = spy(new User(CONTEXT_ID, USER_NAME));
+        doReturn(true).when(user).requiresAuthentication();
+        doNothing().when(user).authenticate();
+        AuthenticationListener listener = mock(AuthenticationListener.class);
+        registerListener(listener);
+        HttpMessage message = mock(HttpMessage.class);
+        // When
+        user.processMessageToMatchUser(message);
+        // Then
+        verify(listener).onAuthenticationRequestStart(user, message);
+        verify(listener).onAuthenticationRequestFailure(user, message);
+        verify(listener, never()).onAuthenticationRequestSuccess(user, message);
+    }
+
+    @Test
+    void shouldNotifyListenerOnAuthenticationSuccess() {
+        // Given
+        User user = spy(new User(CONTEXT_ID, USER_NAME));
+        doReturn(mockedContext).when(user).getContext();
+        doReturn(true, false).when(user).requiresAuthentication();
+        doNothing().when(user).authenticate();
+        AuthenticationListener listener = mock(AuthenticationListener.class);
+        registerListener(listener);
+        HttpMessage message = mock(HttpMessage.class);
+        // When
+        user.processMessageToMatchUser(message);
+        // Then
+        verify(listener).onAuthenticationRequestStart(user, message);
+        verify(listener).onAuthenticationRequestSuccess(user, message);
+        verify(listener, never()).onAuthenticationRequestFailure(user, message);
+    }
+
+    @Test
+    void shouldNotifyListenerAndNotUseSessionOnFailedVerificationAfterAuthentication() {
+        // Given
+        User user = spy(new User(CONTEXT_ID, USER_NAME));
+        WebSession session = mock(WebSession.class);
+        doAnswer(
+                        invocation -> {
+                            user.setAuthenticatedSession(session);
+                            user.getAuthenticationState()
+                                    .setLastAuthFailure("User is not authenticated");
+                            return null;
+                        })
+                .when(user)
+                .authenticate();
+        AuthenticationListener listener = mock(AuthenticationListener.class);
+        registerListener(listener);
+        HttpMessage message = mock(HttpMessage.class);
+        // When
+        user.processMessageToMatchUser(message);
+        // Then
+        verify(listener).onAuthenticationRequestStart(user, message);
+        verify(listener).onAuthenticationRequestFailure(user, message);
+        verify(listener, never()).onAuthenticationRequestSuccess(user, message);
+        assertTrue(user.requiresAuthentication());
+        verify(user, never()).processMessageToMatchAuthenticatedSession(message);
+    }
+
+    @Test
+    void shouldResetLastAuthFailureBeforeAuthenticating() {
+        // Given
+        User user = spy(new User(CONTEXT_ID, USER_NAME));
+        doReturn(mockedContext).when(user).getContext();
+        doReturn(true, false).when(user).requiresAuthentication();
+        doNothing().when(user).authenticate();
+        user.getAuthenticationState().setLastAuthFailure("Previous failure");
+        AuthenticationListener listener = mock(AuthenticationListener.class);
+        registerListener(listener);
+        HttpMessage message = mock(HttpMessage.class);
+        // When
+        user.processMessageToMatchUser(message);
+        // Then
+        assertEquals("", user.getAuthenticationState().getLastAuthFailure());
+        verify(listener).onAuthenticationRequestSuccess(user, message);
+        verify(listener, never()).onAuthenticationRequestFailure(user, message);
+    }
+
+    @Test
+    void shouldNotNotifyListenersWhenAuthenticationNotRequired() {
+        // Given
+        User user = spy(new User(CONTEXT_ID, USER_NAME));
+        doReturn(mockedContext).when(user).getContext();
+        doReturn(false).when(user).requiresAuthentication();
+        AuthenticationListener listener = mock(AuthenticationListener.class);
+        registerListener(listener);
+        // When
+        user.processMessageToMatchUser(mock(HttpMessage.class));
+        // Then
+        verify(listener, never()).onAuthenticationRequestStart(any(), any());
+        verify(listener, never()).onAuthenticationRequestSuccess(any(), any());
+        verify(listener, never()).onAuthenticationRequestFailure(any(), any());
+    }
+
+    @Test
+    void shouldNotifyAllRegisteredListenersOnAuthenticationFailure() {
+        // Given
+        User user = spy(new User(CONTEXT_ID, USER_NAME));
+        doReturn(true).when(user).requiresAuthentication();
+        doNothing().when(user).authenticate();
+        AuthenticationListener listenerA = mock(AuthenticationListener.class);
+        AuthenticationListener listenerB = mock(AuthenticationListener.class);
+        registerListener(listenerA);
+        registerListener(listenerB);
+        HttpMessage message = mock(HttpMessage.class);
+        // When
+        user.processMessageToMatchUser(message);
+        // Then
+        verify(listenerA).onAuthenticationRequestFailure(user, message);
+        verify(listenerB).onAuthenticationRequestFailure(user, message);
+    }
+
+    @Test
+    void shouldContinueNotifyingListenersWhenOneListenerThrows() {
+        // Given
+        User user = spy(new User(CONTEXT_ID, USER_NAME));
+        doReturn(true).when(user).requiresAuthentication();
+        doNothing().when(user).authenticate();
+        AuthenticationListener throwingListener = mock(AuthenticationListener.class);
+        doThrow(new RuntimeException("boom"))
+                .when(throwingListener)
+                .onAuthenticationRequestFailure(any(), any());
+        AuthenticationListener listener = mock(AuthenticationListener.class);
+        registerListener(throwingListener);
+        registerListener(listener);
+        HttpMessage message = mock(HttpMessage.class);
+        // When
+        user.processMessageToMatchUser(message);
+        // Then
+        verify(throwingListener).onAuthenticationRequestFailure(user, message);
+        verify(listener).onAuthenticationRequestFailure(user, message);
     }
 }

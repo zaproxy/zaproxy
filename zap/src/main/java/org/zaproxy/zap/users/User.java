@@ -21,7 +21,10 @@ package org.zaproxy.zap.users;
 
 import java.util.Base64;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 import org.apache.commons.httpclient.HttpState;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.parosproxy.paros.control.Control;
@@ -75,6 +78,10 @@ public class User extends Enableable {
     private Context context;
 
     private AuthenticationState authenticationState = new AuthenticationState();
+
+    /** The authentication listeners notified of authentication attempt outcomes. */
+    private static final List<AuthenticationListener> AUTHENTICATION_LISTENERS =
+            new CopyOnWriteArrayList<>();
 
     /**
      * Instantiates a new user.
@@ -174,14 +181,62 @@ public class User extends Enableable {
                 if (interrupted()) {
                     return;
                 }
+                notifyAuthenticationListeners(
+                        listener -> listener.onAuthenticationRequestStart(this, message));
+                getAuthenticationState().setLastAuthFailure("");
                 this.authenticate();
-                if (this.requiresAuthentication()) {
-                    LOGGER.info("Authentication failed for user: {}", name);
+                boolean noSession = this.requiresAuthentication();
+                String lastAuthFailure = getAuthenticationState().getLastAuthFailure();
+                boolean hasFailure = StringUtils.isNotEmpty(lastAuthFailure);
+                if (noSession || hasFailure) {
+                    if (hasFailure) {
+                        LOGGER.info(
+                                "Authentication failed for user: {}, reason: {}",
+                                name,
+                                lastAuthFailure);
+                    } else {
+                        LOGGER.info("Authentication failed for user: {}", name);
+                    }
+                    authenticatedSession = null;
+                    notifyAuthenticationListeners(
+                            listener -> listener.onAuthenticationRequestFailure(this, message));
                     return;
                 }
+                notifyAuthenticationListeners(
+                        listener -> listener.onAuthenticationRequestSuccess(this, message));
             }
         }
         processMessageToMatchAuthenticatedSession(message);
+    }
+
+    /**
+     * Adds the given listener, to be notified of the outcome of authentication attempts performed
+     * by {@link #processMessageToMatchUser(HttpMessage)}, for all users.
+     *
+     * @param listener the listener to add
+     */
+    public static void addAuthenticationListener(AuthenticationListener listener) {
+        AUTHENTICATION_LISTENERS.add(listener);
+    }
+
+    /**
+     * Removes the given authentication listener.
+     *
+     * @param listener the listener to remove
+     */
+    public static void removeAuthenticationListener(AuthenticationListener listener) {
+        AUTHENTICATION_LISTENERS.remove(listener);
+    }
+
+    private static void notifyAuthenticationListeners(
+            Consumer<AuthenticationListener> notification) {
+        for (AuthenticationListener listener : AUTHENTICATION_LISTENERS) {
+            try {
+                notification.accept(listener);
+            } catch (Exception e) {
+                LOGGER.error("Error while notifying authentication listener:", e);
+            }
+        }
     }
 
     private boolean interrupted() {
