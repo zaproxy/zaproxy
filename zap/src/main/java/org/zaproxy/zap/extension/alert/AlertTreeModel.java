@@ -221,6 +221,10 @@ class AlertTreeModel extends DefaultTreeModel {
         } else {
             // Cannot use removeNodeFromParent as the risk or name might have changed
             removeChildNode(parent, node);
+            if (parent.getChildCount() > 0 && parent.getAlert() == node.getAlert()) {
+                // The group node represents its first alert, which no longer belongs to it.
+                parent.setAlert(parent.getChildAt(0).getAlert());
+            }
             nodeStructureChanged(parent);
 
             if (parent.getChildCount() == 0) {

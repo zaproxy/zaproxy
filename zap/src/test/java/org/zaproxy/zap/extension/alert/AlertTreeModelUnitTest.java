@@ -791,6 +791,86 @@ public class AlertTreeModelUnitTest extends WithConfigsTest {
         assertEquals(a4, atModel.getRoot().getChildAt(0).getChildAt(0).getAlert());
     }
 
+    @Test
+    void shouldNotUseUpdatedAlertForGroupWhenFalsePositiveSetInPlace() {
+        // Given - two alerts in the same group, the group node holds the first one
+        Alert a1 = lowAlert(0, "https://www.example.com/1");
+        Alert a2 = lowAlert(1, "https://www.example.com/2");
+        atModel.addPath(a1);
+        atModel.addPath(a2);
+
+        // When - the first is set as false positive, same instance as done in the UI
+        a1.setConfidence(Alert.CONFIDENCE_FALSE_POSITIVE);
+        atModel.updatePath(a1);
+
+        // Then - the group of the other alert does not show the false positive alert
+        assertEquals(
+                """
+                - Alerts
+                  - Low: Alert A
+                    - GET:https://www.example.com/2
+                  - False Positive: Alert A
+                    - GET:https://www.example.com/1
+                """,
+                TextAlertTree.toString(atModel));
+        assertGroupAlertsMatchGroup(atModel);
+    }
+
+    @Test
+    void shouldNotUseUpdatedAlertForGroupWhenRiskChangedInPlace() {
+        // Given
+        Alert a1 = lowAlert(0, "https://www.example.com/1");
+        Alert a2 = lowAlert(1, "https://www.example.com/2");
+        atModel.addPath(a1);
+        atModel.addPath(a2);
+
+        // When
+        a1.setRisk(Alert.RISK_HIGH);
+        atModel.updatePath(a1);
+
+        // Then
+        assertGroupAlertsMatchGroup(atModel);
+    }
+
+    @Test
+    void shouldNotUseDeletedAlertForGroup() {
+        // Given
+        Alert a1 = lowAlert(0, "https://www.example.com/1");
+        Alert a2 = lowAlert(1, "https://www.example.com/2");
+        atModel.addPath(a1);
+        atModel.addPath(a2);
+
+        // When
+        atModel.deletePath(a1);
+
+        // Then
+        assertEquals(a2, atModel.getRoot().getChildAt(0).getAlert());
+    }
+
+    private static Alert lowAlert(int id, String uri) {
+        return newAlert(1, id, "Alert A", uri, uri, Alert.RISK_LOW, Alert.CONFIDENCE_MEDIUM);
+    }
+
+    /** Asserts that the alert of each group node has the risk/false positive of the group. */
+    private static void assertGroupAlertsMatchGroup(AlertTreeModel model) {
+        AlertNode root = model.getRoot();
+        for (int i = 0; i < root.getChildCount(); i++) {
+            AlertNode group = root.getChildAt(i);
+            Alert alert = group.getAlert();
+            boolean fpGroup = group.getRisk() == -1;
+            assertEquals(
+                    fpGroup,
+                    alert.getConfidence() == Alert.CONFIDENCE_FALSE_POSITIVE,
+                    "False positive mismatch for group " + group.getNodeName());
+            if (!fpGroup) {
+                assertEquals(
+                        group.getRisk(),
+                        alert.getRisk(),
+                        "Risk mismatch for group " + group.getNodeName());
+            }
+        }
+    }
+
     /**
      * Updates the given alert in the tree as the alert filter does, i.e. with a new alert instance
      * with false positive confidence, calling the update twice as done by {@code ExtensionAlert}
