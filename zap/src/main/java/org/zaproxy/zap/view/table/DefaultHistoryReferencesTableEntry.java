@@ -268,13 +268,7 @@ public class DefaultHistoryReferencesTableEntry extends AbstractHistoryReference
     @Override
     public String getNoteText() {
         if (advNoteColumn && advNoteText == null) {
-            // Short-circuit: if the NOTE boolean column is included and its cached flag
-            // is false, there is definitely no note — skip the DB read.
-            if (noteColumn && Boolean.FALSE.equals(hasNote())) {
-                advNoteText = "";
-            } else {
-                advNoteText = Objects.toString(getHistoryReference().getNote(), "");
-            }
+            advNoteText = Objects.toString(getHistoryReference().getNote(), "");
         }
         return advNoteText != null ? advNoteText : super.getNoteText();
     }
