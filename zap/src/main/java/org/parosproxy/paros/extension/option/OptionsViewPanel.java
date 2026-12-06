@@ -55,6 +55,7 @@ import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.ItemEvent;
 import java.util.EnumMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Predicate;
 import javax.swing.BorderFactory;
@@ -80,6 +81,7 @@ import org.zaproxy.zap.utils.FontUtils;
 import org.zaproxy.zap.utils.TimeStampUtils;
 import org.zaproxy.zap.utils.ZapNumberSpinner;
 import org.zaproxy.zap.view.LayoutHelper;
+import org.zaproxy.zap.view.RiskIconSet;
 
 // ZAP: 2011: added more configuration options
 
@@ -134,6 +136,7 @@ public class OptionsViewPanel extends AbstractParamPanel {
     private JComboBox<String> displaySelect = null;
     private JComboBox<ResponsePanelPositionUI> responsePanelPositionComboBox;
     private JComboBox<String> timeStampsFormatSelect = null;
+    private JComboBox<RiskIconSetUI> riskIconSetComboBox;
     private JComboBox<LookAndFeelInfoUi> lookAndFeel = null;
 
     private JLabel brkPanelViewLabel = null;
@@ -436,6 +439,16 @@ public class OptionsViewPanel extends AbstractParamPanel {
             iconPanel.add(
                     getScaleImages(),
                     LayoutHelper.getGBC(1, iconPanelRow, 1, 1.0D, new java.awt.Insets(2, 2, 2, 2)));
+            JLabel riskIconSetLabel =
+                    new JLabel(Constant.messages.getString("view.options.label.riskIconSet"));
+            riskIconSetLabel.setLabelFor(getRiskIconSetComboBox());
+            iconPanel.add(
+                    riskIconSetLabel,
+                    LayoutHelper.getGBC(
+                            0, ++iconPanelRow, 1, 1.0D, new java.awt.Insets(2, 2, 2, 2)));
+            iconPanel.add(
+                    getRiskIconSetComboBox(),
+                    LayoutHelper.getGBC(1, iconPanelRow, 1, 1.0D, new java.awt.Insets(2, 2, 2, 2)));
             JLabel iconSizeLabel =
                     new JLabel(Constant.messages.getString("view.options.label.iconSize"));
             iconSizeLabel.setLabelFor(getIconSize());
@@ -534,6 +547,30 @@ public class OptionsViewPanel extends AbstractParamPanel {
             displaySelect.addItem(Constant.messages.getString("view.options.label.display.full"));
         }
         return displaySelect;
+    }
+
+    private JComboBox<RiskIconSetUI> getRiskIconSetComboBox() {
+        if (riskIconSetComboBox == null) {
+            riskIconSetComboBox = new JComboBox<>();
+            for (RiskIconSet style : RiskIconSet.values()) {
+                riskIconSetComboBox.addItem(new RiskIconSetUI(style));
+            }
+        }
+        return riskIconSetComboBox;
+    }
+
+    private static class RiskIconSetUI {
+        private final RiskIconSet style;
+
+        RiskIconSetUI(RiskIconSet style) {
+            this.style = style;
+        }
+
+        @Override
+        public String toString() {
+            return Constant.messages.getString(
+                    "view.options.label.riskiconset." + style.name().toLowerCase(Locale.ROOT));
+        }
     }
 
     private JComboBox<ResponsePanelPositionUI> getResponsePanelPositionComboBox() {
@@ -816,6 +853,8 @@ public class OptionsViewPanel extends AbstractParamPanel {
             getFontName(fontType).setSelectedItem(options.getViewParam().getFontName(fontType));
         }
         getScaleImages().setSelected(options.getViewParam().isScaleImages());
+        RiskIconSet riskStyle = options.getViewParam().getRiskIconSet();
+        selectItem(getRiskIconSetComboBox(), item -> item.style == riskStyle);
         getIconSize().setValue(options.getViewParam().getIconSize());
 
         String nameLaf = options.getViewParam().getLookAndFeelInfo().getName();
@@ -871,6 +910,8 @@ public class OptionsViewPanel extends AbstractParamPanel {
                     .setFontName(fontType, (String) getFontName(fontType).getSelectedItem());
         }
         options.getViewParam().setScaleImages(getScaleImages().isSelected());
+        options.getViewParam()
+                .setRiskIconSet(((RiskIconSetUI) getRiskIconSetComboBox().getSelectedItem()).style);
         options.getViewParam().setIconSize(getIconSize().getValue());
         options.getViewParam()
                 .setLookAndFeelInfo(

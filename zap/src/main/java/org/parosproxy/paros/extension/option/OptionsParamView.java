@@ -80,6 +80,8 @@ import org.parosproxy.paros.view.View;
 import org.parosproxy.paros.view.WorkbenchPanel;
 import org.zaproxy.zap.utils.FontUtils;
 import org.zaproxy.zap.utils.ZapHtmlLabel;
+import org.zaproxy.zap.view.RiskIconProvider;
+import org.zaproxy.zap.view.RiskIconSet;
 
 // ZAP: Added support for selecting the locale
 
@@ -133,6 +135,7 @@ public class OptionsParamView extends AbstractParam {
     public static final String FONT_SIZE = "view.fontSize";
     public static final String ICON_SIZE = "view.iconSize";
     public static final String SCALE_IMAGES = "view.scaleImages";
+    public static final String RISK_ICON_SET = "view.riskIconSet";
 
     public static final String SHOW_DEV_WARNING = "view.showDevWarning";
     public static final String LOOK_AND_FEEL = "view.lookAndFeel";
@@ -194,6 +197,7 @@ public class OptionsParamView extends AbstractParam {
 
     private boolean showSplashScreen = true;
     private boolean scaleImages = true;
+    private RiskIconSet riskIconSet = RiskIconSet.DEFAULT;
     private boolean showDevWarning = true;
     private LookAndFeelInfo lookAndFeelInfo = DEFAULT_LOOK_AND_FEEL;
     private boolean allowAppIntegrationInContainers;
@@ -255,6 +259,8 @@ public class OptionsParamView extends AbstractParam {
         iconSize = getInt(ICON_SIZE, 16);
 
         scaleImages = getBoolean(SCALE_IMAGES, true);
+        riskIconSet = RiskIconSet.fromName(getString(RISK_ICON_SET, RiskIconSet.DEFAULT.name()));
+        RiskIconProvider.setIconSet(riskIconSet);
         showDevWarning = getBoolean(SHOW_DEV_WARNING, true);
         lookAndFeelInfo =
                 new LookAndFeelInfo(
@@ -701,6 +707,16 @@ public class OptionsParamView extends AbstractParam {
     public void setScaleImages(boolean scaleImages) {
         this.scaleImages = scaleImages;
         getConfig().setProperty(SCALE_IMAGES, scaleImages);
+    }
+
+    public RiskIconSet getRiskIconSet() {
+        return riskIconSet;
+    }
+
+    public void setRiskIconSet(RiskIconSet riskIconSet) {
+        this.riskIconSet = riskIconSet == null ? RiskIconSet.DEFAULT : riskIconSet;
+        getConfig().setProperty(RISK_ICON_SET, this.riskIconSet.name());
+        RiskIconProvider.setIconSet(this.riskIconSet);
     }
 
     public boolean isShowDevWarning() {

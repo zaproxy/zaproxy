@@ -83,7 +83,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.text.StringEscapeUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.parosproxy.paros.Constant;
 import org.parosproxy.paros.db.DatabaseException;
 import org.parosproxy.paros.db.RecordAlert;
 import org.parosproxy.paros.model.HistoryReference;
@@ -91,6 +90,7 @@ import org.parosproxy.paros.network.HttpMalformedHeaderException;
 import org.parosproxy.paros.network.HttpMessage;
 import org.zaproxy.zap.utils.DisplayUtils;
 import org.zaproxy.zap.utils.XMLStringUtil;
+import org.zaproxy.zap.view.RiskIconProvider;
 
 public class Alert implements Comparable<Alert> {
 
@@ -804,40 +804,21 @@ public class Alert implements Comparable<Alert> {
     public ImageIcon getIcon() {
         if (confidence == Alert.CONFIDENCE_FALSE_POSITIVE) {
             // Special case - theres no risk - use the green flag
-            return DisplayUtils.getScaledIcon(Constant.OK_FLAG_IMAGE_URL);
+            return DisplayUtils.getScaledIcon(
+                    RiskIconProvider.getIconSet().getFalsePositiveIconUrl());
         }
 
-        switch (risk) {
-            case Alert.RISK_INFO:
-                return DisplayUtils.getScaledIcon(Constant.INFO_FLAG_IMAGE_URL);
-            case Alert.RISK_LOW:
-                return DisplayUtils.getScaledIcon(Constant.LOW_FLAG_IMAGE_URL);
-            case Alert.RISK_MEDIUM:
-                return DisplayUtils.getScaledIcon(Constant.MED_FLAG_IMAGE_URL);
-            case Alert.RISK_HIGH:
-                return DisplayUtils.getScaledIcon(Constant.HIGH_FLAG_IMAGE_URL);
-        }
-        return null;
+        return DisplayUtils.getScaledIcon(RiskIconProvider.getIcon(risk));
     }
 
     @Deprecated
     public URL getIconUrl() {
         if (confidence == Alert.CONFIDENCE_FALSE_POSITIVE) {
             // Special case - theres no risk - use the green flag
-            return Constant.OK_FLAG_IMAGE_URL;
+            return RiskIconProvider.getIconSet().getFalsePositiveIconUrl();
         }
 
-        switch (risk) {
-            case Alert.RISK_INFO:
-                return Constant.INFO_FLAG_IMAGE_URL;
-            case Alert.RISK_LOW:
-                return Constant.LOW_FLAG_IMAGE_URL;
-            case Alert.RISK_MEDIUM:
-                return Constant.MED_FLAG_IMAGE_URL;
-            case Alert.RISK_HIGH:
-                return Constant.HIGH_FLAG_IMAGE_URL;
-        }
-        return null;
+        return RiskIconProvider.getIconSet().getIconUrl(risk);
     }
 
     /**
