@@ -24,3 +24,7 @@ It's also a great tool for experienced pentesters to use for manual security tes
 For more details about ZAP see the website: [zaproxy.org](https://www.zaproxy.org/)
 
 [![](https://raw.githubusercontent.com/wiki/zaproxy/zaproxy/images/zap-website.png)](https://www.zaproxy.org/)
+
+## Related MCP tools
+
+- [RDAP Domain WHOIS Security MCP](https://mcpstamp.com/free-servers/rdap-domain-whois-security-mcp/) gives AI agents zero-key access to RDAP domain registration, registrar, and nameserver records.
