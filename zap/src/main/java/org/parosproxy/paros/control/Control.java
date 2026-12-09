@@ -521,11 +521,9 @@ public class Control extends AbstractControl implements SessionListener {
                         public void run() {
                             view.getSiteTreePanel().getTreeSite().setModel(session.getSiteTree());
                             view.getSiteTreePanel().reloadContextTree();
+                            view.getOutputPanel().clear();
                         }
                     });
-
-            // refresh display
-            view.getOutputPanel().clear();
         }
 
         try {
