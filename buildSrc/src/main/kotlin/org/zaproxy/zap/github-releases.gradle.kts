@@ -133,6 +133,10 @@ tasks.register<CreateMainRelease>("createMainRelease") {
                 file.set(mapToFile(installersFileTree, "ZAP_${version.toString().replace('.', '_')}_windows-x32.exe"))
                 contentType.set("application/x-ms-dos-executable")
             }
+            register("windows-arm64-installer") {
+                file.set(mapToFile(installersFileTree, "ZAP_${version.toString().replace('.', '_')}_windows-arm64.exe"))
+                contentType.set("application/x-ms-dos-executable")
+            }
             register("bom") {
                 val cyclonedxBom by tasks.existing(CycloneDxTask::class)
                 file.set(cyclonedxBom.map { project.layout.projectDirectory.file(File(it.destination.get(), "${it.outputName.get()}.json").absolutePath) })
