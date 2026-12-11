@@ -66,6 +66,8 @@ class CoreAPIUnitTest {
 
     @BeforeAll
     static void setUpAll() {
+        // Required by the static initialisation of the extension.
+        Constant.messages = mock(I18N.class, withSettings().strictness(Strictness.LENIENT));
         extHistory = mock(ExtensionHistory.class);
     }
 
