@@ -26,32 +26,62 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.sameInstance;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.withSettings;
 
 import java.nio.file.Path;
 import net.sf.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.quality.Strictness;
 import org.parosproxy.paros.Constant;
+import org.parosproxy.paros.control.Control;
+import org.parosproxy.paros.extension.ExtensionLoader;
+import org.parosproxy.paros.extension.history.ExtensionHistory;
 import org.parosproxy.paros.model.Model;
+import org.parosproxy.paros.model.Session;
+import org.parosproxy.paros.model.SiteMap;
+import org.parosproxy.paros.model.SiteNode;
 import org.parosproxy.paros.network.HttpMessage;
 import org.zaproxy.zap.utils.I18N;
 
 /** Unit test for {@link CoreAPI}. */
 class CoreAPIUnitTest {
 
+    // Static as CoreAPI caches the extension statically.
+    private static ExtensionHistory extHistory;
+
     private ApiImplementor networkApi;
     private CoreAPI coreApi;
+    private SiteMap siteMap;
+
+    @BeforeAll
+    static void setUpAll() {
+        extHistory = mock(ExtensionHistory.class);
+    }
 
     @BeforeEach
     void setUp() {
         Model model = mock(Model.class, withSettings().strictness(Strictness.LENIENT));
         Model.setSingletonForTesting(model);
+        Session session = mock(Session.class, withSettings().strictness(Strictness.LENIENT));
+        given(model.getSession()).willReturn(session);
+        siteMap = mock(SiteMap.class, withSettings().strictness(Strictness.LENIENT));
+        given(session.getSiteTree()).willReturn(siteMap);
+        ExtensionLoader extensionLoader =
+                mock(ExtensionLoader.class, withSettings().strictness(Strictness.LENIENT));
+        given(extensionLoader.getExtension(ExtensionHistory.class)).willReturn(extHistory);
+        Control.initSingletonForTesting(model, extensionLoader);
+        reset(extHistory);
         Constant.messages = mock(I18N.class, withSettings().strictness(Strictness.LENIENT));
         networkApi = mock(ApiImplementor.class, withSettings().strictness(Strictness.LENIENT));
         given(networkApi.getPrefix()).willReturn("network");
@@ -67,7 +97,7 @@ class CoreAPIUnitTest {
 
     @Test
     void shouldAddApiElements() {
-        assertThat(coreApi.getApiActions(), hasSize(43));
+        assertThat(coreApi.getApiActions(), hasSize(44));
         assertThat(coreApi.getApiViews(), hasSize(41));
         assertThat(coreApi.getApiOthers(), hasSize(13));
     }
@@ -143,5 +173,50 @@ class CoreAPIUnitTest {
                 assertThrows(ApiException.class, () -> CoreAPI.getChildPath(parent, child));
         // then
         assertThat(e.getMessage(), is(equalTo("ILLEGAL_PARAMETER (fileName)")));
+    }
+
+    @Test
+    void shouldDeleteSiteNodeById() throws Exception {
+        // Given
+        String name = "deleteSiteNodeById";
+        JSONObject params = new JSONObject();
+        params.put("id", "5");
+        SiteNode siteNode = mock(SiteNode.class);
+        given(siteMap.getSiteNode(5)).willReturn(siteNode);
+        // When
+        ApiResponse response = coreApi.handleApiAction(name, params);
+        // Then
+        verify(extHistory).purge(siteMap, siteNode);
+        assertThat(response, is(equalTo(ApiResponseElement.OK)));
+    }
+
+    @Test
+    void shouldThrowDoesNotExistIfNoSiteNodeWithId() throws Exception {
+        // Given
+        String name = "deleteSiteNodeById";
+        JSONObject params = new JSONObject();
+        params.put("id", "5");
+        given(siteMap.getSiteNode(anyInt())).willReturn(null);
+        // When
+        ApiException e =
+                assertThrows(ApiException.class, () -> coreApi.handleApiAction(name, params));
+        // Then
+        assertThat(e.getType(), is(equalTo(ApiException.Type.DOES_NOT_EXIST)));
+        verify(extHistory, never()).purge(any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-1", "NotANumber", ""})
+    void shouldThrowIllegalParameterIfSiteNodeIdNotValid(String id) throws Exception {
+        // Given
+        String name = "deleteSiteNodeById";
+        JSONObject params = new JSONObject();
+        params.put("id", id);
+        // When
+        ApiException e =
+                assertThrows(ApiException.class, () -> coreApi.handleApiAction(name, params));
+        // Then
+        assertThat(e.getType(), is(equalTo(ApiException.Type.ILLEGAL_PARAMETER)));
+        verify(extHistory, never()).purge(any(), any());
     }
 }
