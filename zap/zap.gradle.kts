@@ -182,6 +182,7 @@ tasks.register<JavaExec>("runAddOnTests") {
         if (cmd.isPresent && cmd.get() != "false") {
             args("-cmd")
         }
+        args("-silent")
         args("-autorundir", dir.absolutePath)
     }
 }
