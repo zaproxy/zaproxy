@@ -155,7 +155,10 @@ tasks.register<JavaExec>("runAddOnTests") {
     group = ApplicationPlugin.APPLICATION_GROUP
     description =
         "Runs ZAP from source, running all of the integration test plans of an add-on " +
-        "(-PaddOn=<id>, optionally -PtestDir=<dir> and -Pcmd for command line mode)."
+        "(-PaddOn=<id>, optionally -PtestDir=<dir>, -PzapHome=<dir> and -Pcmd for command line mode). " +
+        "With -PaddOn the plans are read from <ZAP home>/integration-tests/<id>/plans, where they are " +
+        "installed by the add-on's test add-on (<id>Test), which must be installed. ZAP does not overwrite " +
+        "those files unless the test add-on is installed or updated, use -PtestDir to run edited plans."
 
     mainClass.set("org.zaproxy.zap.ZAP")
     classpath = sourceSets["main"].runtimeClasspath
@@ -163,21 +166,40 @@ tasks.register<JavaExec>("runAddOnTests") {
 
     val addOn = providers.gradleProperty("addOn")
     val testDir = providers.gradleProperty("testDir")
+    val zapHome = providers.gradleProperty("zapHome")
     val cmd = providers.gradleProperty("cmd")
-    val extensionsDir = file("$rootDir/../zap-extensions/addOns")
     doFirst {
         if (!addOn.isPresent && !testDir.isPresent) {
             throw GradleException("Specify the add-on with -PaddOn=<id> or the directory with -PtestDir=<dir>.")
         }
+        val homeDir =
+            if (zapHome.isPresent) {
+                file(zapHome.get())
+            } else {
+                // Same as Constant.getDefaultHomeDirectory(true), running from source is dev mode.
+                val userHome = System.getProperty("user.home")
+                val os = System.getProperty("os.name").lowercase()
+                when {
+                    os.contains("mac") -> File(userHome, "Library/Application Support/ZAP_D")
+                    os.contains("windows") -> File(userHome, "ZAP_D")
+                    else -> File(userHome, ".ZAP_D")
+                }
+            }
         val dir =
             if (testDir.isPresent) {
-                file(testDir.get())
+                file(testDir.get()).also {
+                    if (!it.isDirectory) {
+                        throw GradleException("The integration tests directory does not exist: $it")
+                    }
+                }
             } else {
+                // Not checked here, the files are installed by ZAP when it installs the test add-on,
+                // the automation add-on reports if the directory does not exist.
                 val id = addOn.get()
-                File(extensionsDir, "$id/${id}Test/src/main/zapHomeFiles/integration-tests/$id/plans")
+                File(homeDir, "integration-tests/$id/plans")
             }
-        if (!dir.isDirectory) {
-            throw GradleException("The integration tests directory does not exist: $dir")
+        if (zapHome.isPresent) {
+            args("-dir", homeDir.absolutePath)
         }
         if (cmd.isPresent && cmd.get() != "false") {
             args("-cmd")
