@@ -122,6 +122,7 @@ public class CoreAPI extends ApiImplementor implements SessionListener {
     private static final String ACTION_COLLECT_GARBAGE = "runGarbageCollection";
     private static final String ACTION_SET_MODE = "setMode";
     private static final String ACTION_DELETE_SITE_NODE = "deleteSiteNode";
+    private static final String ACTION_DELETE_SITE_NODE_BY_ID = "deleteSiteNodeById";
     private static final String ACTION_ADD_PROXY_CHAIN_EXCLUDED_DOMAIN =
             "addProxyChainExcludedDomain";
     private static final String ACTION_MODIFY_PROXY_CHAIN_EXCLUDED_DOMAIN =
@@ -314,6 +315,7 @@ public class CoreAPI extends ApiImplementor implements SessionListener {
                         ACTION_DELETE_SITE_NODE,
                         new String[] {PARAM_URL},
                         new String[] {PARAM_METHOD, PARAM_POST_DATA}));
+        this.addApiAction(new ApiAction(ACTION_DELETE_SITE_NODE_BY_ID, new String[] {PARAM_ID}));
         this.addApiAction(
                 deprecatedNetworkApi(
                         new ApiAction(
@@ -825,6 +827,20 @@ public class CoreAPI extends ApiImplementor implements SessionListener {
             } catch (URIException e) {
                 throw new ApiException(ApiException.Type.ILLEGAL_PARAMETER, PARAM_URL, e);
             }
+        } else if (ACTION_DELETE_SITE_NODE_BY_ID.equals(name)) {
+            int id = getParam(params, PARAM_ID, -1);
+            if (id < 0) {
+                throw new ApiException(ApiException.Type.ILLEGAL_PARAMETER, PARAM_ID);
+            }
+            SiteMap siteMap = session.getSiteTree();
+            SiteNode siteNode = siteMap.getSiteNode(id);
+            if (siteNode == null) {
+                throw new ApiException(ApiException.Type.DOES_NOT_EXIST, PARAM_ID);
+            }
+            if (getExtHistory() != null) {
+                getExtHistory().purge(siteMap, siteNode);
+            }
+            return ApiResponseElement.OK;
         } else if (ACTION_ADD_PROXY_CHAIN_EXCLUDED_DOMAIN.equals(name)) {
             try {
                 List<DomainMatcher> domains = getProxyExcludedDomains();
