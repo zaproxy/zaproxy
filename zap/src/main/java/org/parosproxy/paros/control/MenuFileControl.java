@@ -60,27 +60,45 @@
 // ZAP: 2023/01/10 Tidy up logger.
 // ZAP: 2023/05/21 Handle duplicate context names when importing in a more userfriendly way (Issue
 // 7421).
+// ZAP: 2026/12/19 Show details of the selected session in the Open Session dialogue (Issue 701).
 package org.parosproxy.paros.control;
 
 import java.awt.EventQueue;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
+import java.beans.PropertyChangeEvent;
 import java.io.File;
+import java.io.IOException;
+import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import javax.swing.BorderFactory;
 import javax.swing.JFileChooser;
+import javax.swing.JLabel;
 import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 import javax.swing.filechooser.FileFilter;
+import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.parosproxy.paros.Constant;
 import org.parosproxy.paros.db.Database;
 import org.parosproxy.paros.db.DatabaseException;
+import org.parosproxy.paros.db.DatabaseServer;
 import org.parosproxy.paros.db.RecordSession;
 import org.parosproxy.paros.extension.option.DatabaseParam;
 import org.parosproxy.paros.model.Model;
 import org.parosproxy.paros.model.Session;
+import org.parosproxy.paros.model.SessionFileDetails;
 import org.parosproxy.paros.model.SessionListener;
 import org.parosproxy.paros.view.View;
 import org.parosproxy.paros.view.WaitMessageDialog;
@@ -350,6 +368,16 @@ public class MenuFileControl implements SessionListener {
                 false); // By default ZAP on linux puts timestamped sessions under a 'dot' directory
         File file = null;
         chooser.setFileFilter(SessionFileChooser.SESSION_FILE_FILTER);
+
+        File currentSessionFile = null;
+        DatabaseServer currentDatabaseServer = null;
+        if (!model.getSession().isNewState()) {
+            currentSessionFile = new File(model.getSession().getFileName());
+            currentDatabaseServer = model.getDb().getDatabaseServer();
+        }
+        chooser.setAccessory(
+                new SessionFileDetailsPanel(chooser, currentSessionFile, currentDatabaseServer));
+
         int rc = chooser.showOpenDialog(view.getMainFrame());
         if (rc == JFileChooser.APPROVE_OPTION) {
             try {
@@ -709,6 +737,167 @@ public class MenuFileControl implements SessionListener {
                 }
             }
             super.approveSelection();
+        }
+    }
+
+    @SuppressWarnings("serial")
+    private static class SessionFileDetailsPanel extends JPanel {
+
+        private static final long serialVersionUID = 1L;
+
+        private static final ExecutorService DETAILS_EXECUTOR =
+                Executors.newSingleThreadExecutor(
+                        runnable -> {
+                            Thread thread = new Thread(runnable, "ZAP-SessionFileDetails");
+                            thread.setDaemon(true);
+                            return thread;
+                        });
+
+        private final File currentSessionFile;
+        private final DatabaseServer currentDatabaseServer;
+        private final Map<File, SessionFileDetails> detailsCache = new ConcurrentHashMap<>();
+
+        private final JLabel sizeValue = new JLabel();
+        private final JLabel messagesValue = new JLabel();
+        private final JLabel startTimeValue = new JLabel();
+        private final JLabel endTimeValue = new JLabel();
+
+        private long selectionId;
+
+        SessionFileDetailsPanel(
+                JFileChooser fileChooser,
+                File currentSessionFile,
+                DatabaseServer currentDatabaseServer) {
+            this.currentSessionFile = currentSessionFile;
+            this.currentDatabaseServer = currentDatabaseServer;
+
+            setBorder(
+                    BorderFactory.createTitledBorder(
+                            Constant.messages.getString("menu.file.openSession.details.title")));
+            setLayout(new GridBagLayout());
+
+            int row = 0;
+            addField("menu.file.openSession.details.size", sizeValue, row++);
+            addField("menu.file.openSession.details.messages", messagesValue, row++);
+            addField("menu.file.openSession.details.startTime", startTimeValue, row++);
+            addField("menu.file.openSession.details.endTime", endTimeValue, row);
+
+            fileChooser.addPropertyChangeListener(
+                    JFileChooser.SELECTED_FILE_CHANGED_PROPERTY, this::selectedFileChanged);
+            clear();
+        }
+
+        private void addField(String labelKey, JLabel value, int row) {
+            GridBagConstraints constraints = new GridBagConstraints();
+            constraints.gridx = 0;
+            constraints.gridy = row;
+            constraints.anchor = GridBagConstraints.LINE_START;
+            constraints.insets = new Insets(2, 5, 2, 5);
+            add(new JLabel(Constant.messages.getString(labelKey)), constraints);
+
+            constraints.gridx = 1;
+            add(value, constraints);
+        }
+
+        private void selectedFileChanged(PropertyChangeEvent evt) {
+            File file = (File) evt.getNewValue();
+            long id = ++selectionId;
+
+            if (file == null || !file.isFile() || !file.getName().endsWith(".session")) {
+                clear();
+                return;
+            }
+
+            File sessionFile = file.getAbsoluteFile();
+            sizeValue.setText(
+                    FileUtils.byteCountToDisplaySize(SessionFileDetails.getDataSize(sessionFile)));
+
+            boolean isCurrentSession = isCurrentSession(sessionFile);
+            SessionFileDetails cached = isCurrentSession ? null : detailsCache.get(sessionFile);
+            if (cached != null) {
+                showDetails(cached);
+                return;
+            }
+
+            setPending();
+            DETAILS_EXECUTOR.execute(
+                    () -> {
+                        SessionFileDetails details;
+                        try {
+                            details =
+                                    SessionFileDetails.read(
+                                            sessionFile, currentSessionFile, currentDatabaseServer);
+                        } catch (Exception e) {
+                            LOGGER.debug(
+                                    "Failed to read details of session file {}", sessionFile, e);
+                            SwingUtilities.invokeLater(
+                                    () -> {
+                                        if (id == selectionId) {
+                                            showUnavailable();
+                                        }
+                                    });
+                            return;
+                        }
+                        if (!isCurrentSession) {
+                            detailsCache.put(sessionFile, details);
+                        }
+                        SwingUtilities.invokeLater(
+                                () -> {
+                                    if (id == selectionId) {
+                                        showDetails(details);
+                                    }
+                                });
+                    });
+        }
+
+        private boolean isCurrentSession(File file) {
+            if (currentSessionFile == null) {
+                return false;
+            }
+            try {
+                return file.getCanonicalFile().equals(currentSessionFile.getCanonicalFile());
+            } catch (IOException e) {
+                return file.equals(currentSessionFile.getAbsoluteFile());
+            }
+        }
+
+        private void clear() {
+            sizeValue.setText("");
+            messagesValue.setText("");
+            startTimeValue.setText("");
+            endTimeValue.setText("");
+        }
+
+        private void setPending() {
+            messagesValue.setText("...");
+            startTimeValue.setText("...");
+            endTimeValue.setText("...");
+        }
+
+        private void showDetails(SessionFileDetails details) {
+            if (!details.isAvailable()) {
+                showUnavailable();
+                return;
+            }
+            messagesValue.setText(Integer.toString(details.getMessageCount()));
+            startTimeValue.setText(formatTime(details.getStartTime()));
+            endTimeValue.setText(formatTime(details.getEndTime()));
+        }
+
+        private void showUnavailable() {
+            String unavailable =
+                    Constant.messages.getString("menu.file.openSession.details.unavailable");
+            messagesValue.setText(unavailable);
+            startTimeValue.setText(unavailable);
+            endTimeValue.setText(unavailable);
+        }
+
+        private static String formatTime(long time) {
+            if (time <= 0) {
+                return "-";
+            }
+            return DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM)
+                    .format(new Date(time));
         }
     }
 }
