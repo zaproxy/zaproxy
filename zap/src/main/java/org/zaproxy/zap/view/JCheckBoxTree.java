@@ -282,7 +282,8 @@ public class JCheckBoxTree extends JTree {
         DefaultMutableTreeNode parentNode =
                 (DefaultMutableTreeNode) parentPath.getLastPathComponent();
         parentCheckedNode.allChildrenSelected = true;
-        parentCheckedNode.isSelected = false;
+        parentCheckedNode.isSelected =
+                parentCheckedNode.isSelected && isCheckedIndependentlyOfChildren(parentPath);
         for (int i = 0; i < parentNode.getChildCount(); i++) {
             TreePath childPath = parentPath.pathByAddingChild(parentNode.getChildAt(i));
             CheckedNode childCheckedNode = nodesCheckingState.get(childPath);
@@ -303,6 +304,16 @@ public class JCheckBoxTree extends JTree {
         }
         // Go to upper predecessor
         updatePredecessorsWithCheckMode(parentPath, check);
+    }
+
+    /**
+     * Tells whether or not the node with the given path should remain checked when all of its
+     * children are unchecked.
+     *
+     * @since 2.18.0
+     */
+    protected boolean isCheckedIndependentlyOfChildren(TreePath path) {
+        return false;
     }
 
     private boolean allSelected(CheckedNode checkedNode) {
