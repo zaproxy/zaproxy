@@ -65,6 +65,11 @@ public class TechnologyTreePanel extends JPanel {
                     private static final long serialVersionUID = 1L;
 
                     @Override
+                    protected boolean isCheckedIndependentlyOfChildren(TreePath path) {
+                        return isTech(path);
+                    }
+
+                    @Override
                     protected void setExpandedState(TreePath path, boolean state) {
                         // Ignore all collapse requests; collapse events will not be fired
                         if (state) {
@@ -150,7 +155,7 @@ public class TechnologyTreePanel extends JPanel {
             Entry<Tech, DefaultMutableTreeNode> node = iter.next();
             TreePath tp = this.getPath(node.getValue());
             Tech tech = node.getKey();
-            if (techTree.isSelectedFully(tp)) {
+            if (isTech(tp) ? techTree.isChecked(tp) : techTree.isSelectedFully(tp)) {
                 techSet.include(tech);
             } else {
                 techSet.exclude(tech);
@@ -162,6 +167,12 @@ public class TechnologyTreePanel extends JPanel {
     /** Resets the selection the panel by selecting all technologies. */
     public void reset() {
         techTree.checkSubTree(techTree.getPathForRow(0), true);
+    }
+
+    /** Tells whether or not the path is of a technology, not of the root or of a category. */
+    private static boolean isTech(TreePath path) {
+        // Root, category, technology...
+        return path.getPathCount() > 2;
     }
 
     private TreePath getPath(TreeNode node) {
