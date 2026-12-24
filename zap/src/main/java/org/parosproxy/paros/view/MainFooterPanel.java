@@ -30,17 +30,18 @@ package org.parosproxy.paros.view;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
-import java.net.URL;
 import javax.swing.BorderFactory;
-import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JToolBar;
+import javax.swing.SwingUtilities;
 import org.parosproxy.paros.Constant;
+import org.parosproxy.paros.core.scanner.Alert;
 import org.zaproxy.zap.utils.DisplayUtils;
 import org.zaproxy.zap.utils.ZapHtmlLabel;
+import org.zaproxy.zap.view.RiskIconProvider;
 
 public class MainFooterPanel extends JPanel {
 
@@ -55,6 +56,22 @@ public class MainFooterPanel extends JPanel {
     public MainFooterPanel() {
         super();
         initialise();
+        RiskIconProvider.addChangeListener(
+                () -> SwingUtilities.invokeLater(this::refreshAlertIcons));
+    }
+
+    private void refreshAlertIcons() {
+        refreshAlertIcon(alertHigh, Alert.RISK_HIGH);
+        refreshAlertIcon(alertMedium, Alert.RISK_MEDIUM);
+        refreshAlertIcon(alertLow, Alert.RISK_LOW);
+        refreshAlertIcon(alertInfo, Alert.RISK_INFO);
+    }
+
+    private static void refreshAlertIcon(JLabel label, int risk) {
+        // The labels are created lazily.
+        if (label != null) {
+            label.setIcon(DisplayUtils.getScaledIcon(RiskIconProvider.getIcon(risk)));
+        }
     }
 
     public void initialise() {
@@ -151,7 +168,7 @@ public class MainFooterPanel extends JPanel {
             alertHigh =
                     createAlertLabel(
                             Constant.messages.getString("footer.alerts.high.tooltip"),
-                            Constant.HIGH_FLAG_IMAGE_URL); // Red flag
+                            Alert.RISK_HIGH); // Red flag
         }
         return alertHigh;
     }
@@ -165,7 +182,7 @@ public class MainFooterPanel extends JPanel {
             alertMedium =
                     createAlertLabel(
                             Constant.messages.getString("footer.alerts.medium.tooltip"),
-                            Constant.MED_FLAG_IMAGE_URL); // Orange flag
+                            Alert.RISK_MEDIUM); // Orange flag
         }
         return alertMedium;
     }
@@ -179,7 +196,7 @@ public class MainFooterPanel extends JPanel {
             alertLow =
                     createAlertLabel(
                             Constant.messages.getString("footer.alerts.low.tooltip"),
-                            Constant.LOW_FLAG_IMAGE_URL); // Yellow flag
+                            Alert.RISK_LOW); // Yellow flag
         }
         return alertLow;
     }
@@ -193,7 +210,7 @@ public class MainFooterPanel extends JPanel {
             alertInfo =
                     createAlertLabel(
                             Constant.messages.getString("footer.alerts.info.tooltip"),
-                            Constant.INFO_FLAG_IMAGE_URL); // Blue flag
+                            Alert.RISK_INFO); // Blue flag
         }
         return alertInfo;
     }
@@ -203,20 +220,21 @@ public class MainFooterPanel extends JPanel {
     }
 
     /**
-     * Creates a {@code JLabel} with text "0", an {@code ImageIcon} created from the specified URL,
-     * the specified tool tip text and an empty border that takes up 5 pixels to the right and left
-     * of the {@code JLabel}.
+     * Creates a {@code JLabel} with text "0", the {@code RiskIconProvider} icon for the specified
+     * risk, the specified tool tip text and an empty border that takes up 5 pixels to the right and
+     * left of the {@code JLabel}.
      *
      * @param toolTipText the tool tip text, if toolTipText is {@code null} no tool tip is displayed
-     * @param imageUrl the URL to the image
-     * @throws NullPointerException if imageUrl is {@code null}.
+     * @param risk the alert risk
      * @return the {@code JLabel} object
      * @see JLabel#setToolTipText(String)
      */
-    private JLabel createAlertLabel(String toolTipText, URL imageUrl) throws NullPointerException {
+    private JLabel createAlertLabel(String toolTipText, int risk) {
         JLabel label =
                 new JLabel(
-                        "0", DisplayUtils.getScaledIcon(new ImageIcon(imageUrl)), JLabel.LEADING);
+                        "0",
+                        DisplayUtils.getScaledIcon(RiskIconProvider.getIcon(risk)),
+                        JLabel.LEADING);
         label.setToolTipText(toolTipText);
         label.setBorder(BorderFactory.createEmptyBorder(0, 5, 0, 5));
 
