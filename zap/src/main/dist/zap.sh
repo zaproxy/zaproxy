@@ -46,7 +46,7 @@ fi
 
 DEFAULTJAVAGC=""
 
-JAVA_VERSION=$(java -version 2>&1 | awk -F\" '/^(openjdk|java) version/ { print $2 }')
+JAVA_VERSION=$(java -version 2>&1 | awk -F\" '/^[a-zA-Z]+ version/ { print $2 }')
 JAVA_MAJOR_VERSION=${JAVA_VERSION%%[.|-]*}
 JAVA_MINOR_VERSION=$(echo $JAVA_VERSION | awk -F\. '{ print $2 }')
 
