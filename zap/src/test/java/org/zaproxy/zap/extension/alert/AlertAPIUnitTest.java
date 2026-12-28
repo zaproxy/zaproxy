@@ -20,6 +20,7 @@
 package org.zaproxy.zap.extension.alert;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
@@ -33,6 +34,7 @@ import java.util.Map;
 import java.util.Vector;
 import java.util.stream.Collectors;
 import net.sf.json.JSONObject;
+import org.apache.commons.httpclient.URI;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.quality.Strictness;
@@ -41,6 +43,7 @@ import org.parosproxy.paros.db.Database;
 import org.parosproxy.paros.db.DatabaseException;
 import org.parosproxy.paros.db.RecordAlert;
 import org.parosproxy.paros.db.TableAlert;
+import org.parosproxy.paros.model.HistoryReference;
 import org.parosproxy.paros.model.Model;
 import org.zaproxy.zap.WithConfigsTest;
 import org.zaproxy.zap.db.TableAlertTag;
@@ -198,6 +201,92 @@ public class AlertAPIUnitTest {
                         equalTo(
                                 "{\"alerts\":[{\"sourceid\":\"0\",\"other\":\"\",\"method\":\"\",\"evidence\":\"\",\"pluginId\":\"0\",\"cweid\":\"0\",\"confidence\":\"High\",\"sourceMessageId\":0,\"wascid\":\"0\",\"description\":\"\",\"messageId\":\"0\",\"inputVector\":\"\",\"url\":\"\",\"tags\":{},\"reference\":\"\",\"solution\":\"\",\"alert\":\"\",\"param\":\"\",\"attack\":\"\",\"name\":\"\",\"risk\":\"Informational\",\"id\":\"1\",\"alertRef\":\"0\"},"
                                         + "{\"sourceid\":\"0\",\"other\":\"\",\"method\":\"\",\"evidence\":\"\",\"pluginId\":\"0\",\"cweid\":\"0\",\"confidence\":\"False Positive\",\"sourceMessageId\":0,\"wascid\":\"0\",\"description\":\"\",\"messageId\":\"0\",\"inputVector\":\"\",\"url\":\"\",\"tags\":{},\"reference\":\"\",\"solution\":\"\",\"alert\":\"\",\"param\":\"\",\"attack\":\"\",\"name\":\"\",\"risk\":\"Informational\",\"id\":\"2\",\"alertRef\":\"0\"}]}")));
+    }
+
+    @Test
+    void shouldCountAlertsByGroupRiskWhenAlertChangedInPlace() throws Exception {
+        // Given
+        AlertTreeModel model = treeModel();
+        Alert alert = treeAlert(1, Alert.RISK_LOW, Alert.CONFIDENCE_MEDIUM);
+        model.addPath(alert);
+        alert.setRisk(Alert.RISK_HIGH); // Without updating the tree
+        // When
+        ApiResponse response = api.handleApiView("alertCountsByRisk", new JSONObject());
+        // Then
+        String json = response.toJSON().toString();
+        assertThat(json, containsString("\"Low\":1"));
+        assertThat(json, containsString("\"High\":0"));
+    }
+
+    @Test
+    void shouldCountFalsePositiveGroupsSeparately() throws Exception {
+        // Given
+        AlertTreeModel model = treeModel();
+        model.addPath(treeAlert(1, Alert.RISK_HIGH, Alert.CONFIDENCE_FALSE_POSITIVE));
+        // When
+        ApiResponse response = api.handleApiView("alertCountsByRisk", new JSONObject());
+        // Then
+        String json = response.toJSON().toString();
+        assertThat(json, containsString("\"False Positive\":1"));
+        assertThat(json, containsString("\"High\":0"));
+    }
+
+    @Test
+    void shouldListAlertsByGroupRiskWhenAlertChangedInPlace() throws Exception {
+        // Given
+        AlertTreeModel model = treeModel();
+        Alert alert = treeAlert(1, Alert.RISK_LOW, Alert.CONFIDENCE_MEDIUM);
+        model.addPath(alert);
+        alert.setRisk(Alert.RISK_HIGH); // Without updating the tree
+        // When
+        ApiResponseList response =
+                (ApiResponseList) api.handleApiView("alertsByRisk", new JSONObject());
+        // Then
+        assertThat(riskListSize(response, Alert.RISK_LOW), is(1));
+        assertThat(riskListSize(response, Alert.RISK_HIGH), is(0));
+    }
+
+    @Test
+    void shouldListFalsePositiveGroupSeparately() throws Exception {
+        // Given - one false positive group with alerts of different risks
+        AlertTreeModel model = treeModel();
+        model.addPath(treeAlert(1, Alert.RISK_HIGH, Alert.CONFIDENCE_FALSE_POSITIVE));
+        model.addPath(treeAlert(2, Alert.RISK_LOW, Alert.CONFIDENCE_FALSE_POSITIVE));
+        // When
+        ApiResponseList response =
+                (ApiResponseList) api.handleApiView("alertsByRisk", new JSONObject());
+        // Then
+        assertThat(response.getItems().size(), is(Alert.NUMBER_RISKS + 1));
+        ApiResponseList falsePositives =
+                (ApiResponseList) response.getItems().get(Alert.NUMBER_RISKS);
+        assertThat(falsePositives.getName(), is("False Positive"));
+        assertThat(falsePositives.getItems().size(), is(1));
+        for (int risk = Alert.RISK_INFO; risk <= Alert.RISK_HIGH; risk++) {
+            assertThat(riskListSize(response, risk), is(0));
+        }
+    }
+
+    private AlertTreeModel treeModel() {
+        AlertTreeModel model = new AlertTreeModel(extensionAlert);
+        given(extensionAlert.getTreeModel()).willReturn(model);
+        return model;
+    }
+
+    private static Alert treeAlert(int id, int risk, int confidence) throws Exception {
+        String uri = "https://www.example.com/" + id;
+        Alert alert = new Alert(1, risk, confidence, "Alert A");
+        alert.setAlertId(id);
+        alert.setUri(uri);
+        HistoryReference href = mock(HistoryReference.class);
+        given(href.getMethod()).willReturn("GET");
+        given(href.getURI()).willReturn(new URI(uri, true));
+        alert.setHistoryRef(href);
+        return alert;
+    }
+
+    /** Gets the number of alert groups listed under the given risk. */
+    private static int riskListSize(ApiResponseList response, int risk) {
+        return ((ApiResponseList) response.getItems().get(risk)).getItems().size();
     }
 
     private void alertsWithConfidence(int... confidences) throws DatabaseException {

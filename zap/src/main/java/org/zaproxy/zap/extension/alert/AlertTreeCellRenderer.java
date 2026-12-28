@@ -20,10 +20,12 @@
 package org.zaproxy.zap.extension.alert;
 
 import java.awt.Component;
+import java.net.URL;
 import javax.swing.ImageIcon;
 import javax.swing.JTree;
 import javax.swing.tree.DefaultTreeCellRenderer;
 import org.parosproxy.paros.Constant;
+import org.parosproxy.paros.core.scanner.Alert;
 import org.zaproxy.zap.utils.DisplayUtils;
 import org.zaproxy.zap.view.SiteMapTreeCellRenderer;
 
@@ -46,6 +48,21 @@ public class AlertTreeCellRenderer extends DefaultTreeCellRenderer {
                     new ImageIcon(
                             SiteMapTreeCellRenderer.class.getResource(
                                     "/resource/icon/fugue/folder-horizontal.png")));
+
+    /**
+     * Gets the URL of the icon for the given group node, based on the risk of the node (not of its
+     * alert, which might have been changed after the node was created).
+     */
+    static URL getGroupIconUrl(AlertNode group) {
+        return switch (group.getRisk()) {
+            case AlertTreeModel.FALSE_POSITIVE_RISK -> Constant.OK_FLAG_IMAGE_URL;
+            case Alert.RISK_INFO -> Constant.INFO_FLAG_IMAGE_URL;
+            case Alert.RISK_LOW -> Constant.LOW_FLAG_IMAGE_URL;
+            case Alert.RISK_MEDIUM -> Constant.MED_FLAG_IMAGE_URL;
+            case Alert.RISK_HIGH -> Constant.HIGH_FLAG_IMAGE_URL;
+            default -> null;
+        };
+    }
 
     public AlertTreeCellRenderer() {
         this.putClientProperty("html.disable", Boolean.TRUE);
@@ -72,7 +89,7 @@ public class AlertTreeCellRenderer extends DefaultTreeCellRenderer {
                     this.setIcon(FOLDER_CLOSED_ICON);
                 }
             } else if (alertNode.getParent().isRoot()) {
-                this.setIcon(alertNode.getAlert().getIcon());
+                this.setIcon(DisplayUtils.getScaledIcon(getGroupIconUrl(alertNode)));
             } else {
                 this.setIcon(LEAF_ICON);
             }

@@ -44,6 +44,9 @@ class AlertTreeModel extends DefaultTreeModel {
     private ExtensionAlert ext;
     private boolean mainTreeModel;
 
+    /** The risk of the nodes of false positive alerts, which are grouped separately. */
+    static final int FALSE_POSITIVE_RISK = -1;
+
     AlertTreeModel(ExtensionAlert ext) {
         this(ext, true);
     }
@@ -163,7 +166,7 @@ class AlertTreeModel extends DefaultTreeModel {
         int risk = alert.getRisk();
         if (alert.getConfidence() == Alert.CONFIDENCE_FALSE_POSITIVE) {
             // Special case!
-            risk = -1;
+            risk = FALSE_POSITIVE_RISK;
         }
 
         AlertNode needle =
@@ -307,7 +310,7 @@ class AlertTreeModel extends DefaultTreeModel {
     static int getRisk(Alert alert) {
         if (alert.getConfidence() == Alert.CONFIDENCE_FALSE_POSITIVE) {
             // Special case!
-            return -1;
+            return FALSE_POSITIVE_RISK;
         }
         return alert.getRisk();
     }

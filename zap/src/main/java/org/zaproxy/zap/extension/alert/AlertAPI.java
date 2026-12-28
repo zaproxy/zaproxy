@@ -276,20 +276,26 @@ public class AlertAPI extends ApiImplementor {
             for (int i = 0; i < list.length; i++) {
                 list[i] = new ApiResponseList(Alert.MSG_RISK[i]);
             }
+            ApiResponseList falsePositives =
+                    new ApiResponseList(Alert.MSG_CONFIDENCE[Alert.CONFIDENCE_FALSE_POSITIVE]);
 
             AlertTreeModel model = extension.getTreeModel();
             AlertNode root = model.getRoot();
             Enumeration<?> enumAllAlerts = root.children();
             while (enumAllAlerts.hasMoreElements()) {
                 AlertNode child = (AlertNode) enumAllAlerts.nextElement();
-                Alert alert = child.getAlert();
 
                 ApiResponseList alertList = filterAlertInstances(child, url, recurse);
                 if (!alertList.getItems().isEmpty()) {
-                    list[alert.getRisk()].addItem(alertList);
+                    if (child.getRisk() == AlertTreeModel.FALSE_POSITIVE_RISK) {
+                        falsePositives.addItem(alertList);
+                    } else {
+                        list[child.getRisk()].addItem(alertList);
+                    }
                 }
             }
             Arrays.stream(list).forEach(resultList::addItem);
+            resultList.addItem(falsePositives);
         } else if (VIEW_ALERT_COUNTS_BY_RISK.equals(name)) {
             String url = this.getParam(params, PARAM_URL, "");
             boolean recurse = this.getParam(params, PARAM_RECURSE, false);
@@ -303,14 +309,13 @@ public class AlertAPI extends ApiImplementor {
             Enumeration<?> enumAllAlerts = root.children();
             while (enumAllAlerts.hasMoreElements()) {
                 AlertNode child = (AlertNode) enumAllAlerts.nextElement();
-                Alert alert = child.getAlert();
 
                 ApiResponseList alertList = filterAlertInstances(child, url, recurse);
                 if (!alertList.getItems().isEmpty()) {
-                    if (alert.getConfidence() == Alert.CONFIDENCE_FALSE_POSITIVE) {
+                    if (child.getRisk() == AlertTreeModel.FALSE_POSITIVE_RISK) {
                         falsePositiveCount += 1;
                     } else {
-                        riskCounts[alert.getRisk()] += 1;
+                        riskCounts[child.getRisk()] += 1;
                     }
                 }
             }
