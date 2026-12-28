@@ -21,7 +21,6 @@ package org.zaproxy.zap.extension.alert;
 
 import java.awt.EventQueue;
 import java.util.Comparator;
-import java.util.Objects;
 import javax.swing.tree.DefaultTreeModel;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
@@ -306,7 +305,7 @@ class AlertTreeModel extends DefaultTreeModel {
      * <p>A child might not belong to the group if it was changed in place and its update is still
      * pending.
      */
-    private static void replaceGroupAlertIfRemoved(AlertNode group, AlertNode removed) {
+    private void replaceGroupAlertIfRemoved(AlertNode group, AlertNode removed) {
         if (group.getChildCount() == 0 || group.getAlert() != removed.getAlert()) {
             return;
         }
@@ -323,10 +322,8 @@ class AlertTreeModel extends DefaultTreeModel {
     /**
      * Tells whether or not the given alert belongs to the given group node, in its current state.
      */
-    private static boolean isInGroup(AlertNode group, Alert alert) {
-        return getRisk(alert) == group.getRisk()
-                && alert.getName().equals(group.getNodeName())
-                && Objects.equals(alert.getAlertRef(), group.getAlertRef());
+    private boolean isInGroup(AlertNode group, Alert alert) {
+        return getGroupNode(alert) == group;
     }
 
     static int getRisk(Alert alert) {
