@@ -20,7 +20,8 @@
 package org.zaproxy.zap.extension.alert;
 
 import java.awt.Component;
-import java.net.URL;
+import java.util.HashMap;
+import java.util.Map;
 import javax.swing.ImageIcon;
 import javax.swing.JTree;
 import javax.swing.tree.DefaultTreeCellRenderer;
@@ -49,19 +50,20 @@ public class AlertTreeCellRenderer extends DefaultTreeCellRenderer {
                             SiteMapTreeCellRenderer.class.getResource(
                                     "/resource/icon/fugue/folder-horizontal.png")));
 
+    /** The scaled icons of the group nodes, by risk. */
+    private static final Map<Integer, ImageIcon> GROUP_ICONS = new HashMap<>();
+
     /**
-     * Gets the URL of the icon for the given group node, based on the risk of the node (not of its
-     * alert, which might have been changed after the node was created).
+     * Gets the icon for the given group node, based on the risk of the node (not of its alert,
+     * which might have been changed after the node was created).
      */
-    static URL getGroupIconUrl(AlertNode group) {
-        return switch (group.getRisk()) {
-            case AlertTreeModel.FALSE_POSITIVE_RISK -> Constant.OK_FLAG_IMAGE_URL;
-            case Alert.RISK_INFO -> Constant.INFO_FLAG_IMAGE_URL;
-            case Alert.RISK_LOW -> Constant.LOW_FLAG_IMAGE_URL;
-            case Alert.RISK_MEDIUM -> Constant.MED_FLAG_IMAGE_URL;
-            case Alert.RISK_HIGH -> Constant.HIGH_FLAG_IMAGE_URL;
-            default -> null;
-        };
+    static ImageIcon getGroupIcon(AlertNode group) {
+        return GROUP_ICONS.computeIfAbsent(
+                group.getRisk(),
+                risk ->
+                        DisplayUtils.getScaledIcon(
+                                Alert.getRiskIconUrl(
+                                        risk, risk == AlertTreeModel.FALSE_POSITIVE_RISK)));
     }
 
     public AlertTreeCellRenderer() {
@@ -89,7 +91,7 @@ public class AlertTreeCellRenderer extends DefaultTreeCellRenderer {
                     this.setIcon(FOLDER_CLOSED_ICON);
                 }
             } else if (alertNode.getParent().isRoot()) {
-                this.setIcon(DisplayUtils.getScaledIcon(getGroupIconUrl(alertNode)));
+                this.setIcon(getGroupIcon(alertNode));
             } else {
                 this.setIcon(LEAF_ICON);
             }

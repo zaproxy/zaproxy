@@ -266,6 +266,46 @@ public class AlertAPIUnitTest {
         }
     }
 
+    @Test
+    void shouldListAlertsWithGroupNameAndRiskWhenAlertChangedInPlace() throws Exception {
+        // Given
+        AlertTreeModel model = treeModel();
+        Alert alert = treeAlert(1, Alert.RISK_LOW, Alert.CONFIDENCE_MEDIUM);
+        model.addPath(alert);
+        // Without updating the tree
+        alert.setName("Alert B");
+        alert.setRisk(Alert.RISK_HIGH);
+        // When
+        ApiResponseList response =
+                (ApiResponseList) api.handleApiView("alertsByRisk", new JSONObject());
+        // Then
+        ApiResponseList group =
+                (ApiResponseList)
+                        ((ApiResponseList) response.getItems().get(Alert.RISK_LOW))
+                                .getItems()
+                                .get(0);
+        assertThat(group.getName(), is("Alert A"));
+        String json = group.toJSON().toString();
+        assertThat(json, containsString("\"name\":\"Alert A\""));
+        assertThat(json, containsString("\"risk\":\"Low\""));
+    }
+
+    @Test
+    void shouldListFalsePositiveAlertsAsFalsePositiveWhenChangedInPlace() throws Exception {
+        // Given
+        AlertTreeModel model = treeModel();
+        Alert alert = treeAlert(1, Alert.RISK_LOW, Alert.CONFIDENCE_FALSE_POSITIVE);
+        model.addPath(alert);
+        alert.setConfidence(Alert.CONFIDENCE_MEDIUM); // Without updating the tree
+        // When
+        ApiResponseList response =
+                (ApiResponseList) api.handleApiView("alertsByRisk", new JSONObject());
+        // Then
+        String json = response.getItems().get(Alert.NUMBER_RISKS).toJSON().toString();
+        assertThat(json, containsString("\"confidence\":\"False Positive\""));
+        assertThat(json, containsString("\"risk\":\"Low\""));
+    }
+
     private AlertTreeModel treeModel() {
         AlertTreeModel model = new AlertTreeModel(extensionAlert);
         given(extensionAlert.getTreeModel()).willReturn(model);

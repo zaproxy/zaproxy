@@ -442,7 +442,7 @@ public class AlertAPI extends ApiImplementor {
 
     private static ApiResponseList filterAlertInstances(
             AlertNode alertNode, String url, boolean recurse) {
-        ApiResponseList alertList = new ApiResponseList(alertNode.getAlert().getName());
+        ApiResponseList alertList = new ApiResponseList(alertNode.getNodeName());
         Enumeration<?> enumAlertInsts = alertNode.children();
         while (enumAlertInsts.hasMoreElements()) {
             AlertNode childAlert = (AlertNode) enumAlertInsts.nextElement();
@@ -461,7 +461,7 @@ public class AlertAPI extends ApiImplementor {
                     }
                 }
             }
-            alertList.addItem(alertSummaryToSet(childAlert.getAlert()));
+            alertList.addItem(alertSummaryToSet(alertNode, childAlert.getAlert()));
         }
         return alertList;
     }
@@ -556,12 +556,20 @@ public class AlertAPI extends ApiImplementor {
         return new CustomApiResponseSet<>("alert", map);
     }
 
-    private static ApiResponseSet<String> alertSummaryToSet(Alert alert) {
+    /**
+     * Creates the summary of the given alert, with the name, risk, and confidence of the given
+     * group, the alert might have been changed in place and the tree not yet updated.
+     */
+    private static ApiResponseSet<String> alertSummaryToSet(AlertNode group, Alert alert) {
+        boolean falsePositive = group.getRisk() == AlertTreeModel.FALSE_POSITIVE_RISK;
         Map<String, String> map = new HashMap<>();
         map.put("id", String.valueOf(alert.getAlertId()));
-        map.put("name", alert.getName());
-        map.put("risk", Alert.MSG_RISK[alert.getRisk()]);
-        map.put("confidence", Alert.MSG_CONFIDENCE[alert.getConfidence()]);
+        map.put("name", group.getNodeName());
+        map.put("risk", Alert.MSG_RISK[falsePositive ? alert.getRisk() : group.getRisk()]);
+        map.put(
+                "confidence",
+                Alert.MSG_CONFIDENCE[
+                        falsePositive ? Alert.CONFIDENCE_FALSE_POSITIVE : alert.getConfidence()]);
         map.put("url", alert.getUri());
         map.put("param", alert.getParam());
 

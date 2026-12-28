@@ -802,42 +802,37 @@ public class Alert implements Comparable<Alert> {
      * @since 2.6.0
      */
     public ImageIcon getIcon() {
-        if (confidence == Alert.CONFIDENCE_FALSE_POSITIVE) {
-            // Special case - theres no risk - use the green flag
-            return DisplayUtils.getScaledIcon(Constant.OK_FLAG_IMAGE_URL);
-        }
-
-        switch (risk) {
-            case Alert.RISK_INFO:
-                return DisplayUtils.getScaledIcon(Constant.INFO_FLAG_IMAGE_URL);
-            case Alert.RISK_LOW:
-                return DisplayUtils.getScaledIcon(Constant.LOW_FLAG_IMAGE_URL);
-            case Alert.RISK_MEDIUM:
-                return DisplayUtils.getScaledIcon(Constant.MED_FLAG_IMAGE_URL);
-            case Alert.RISK_HIGH:
-                return DisplayUtils.getScaledIcon(Constant.HIGH_FLAG_IMAGE_URL);
-        }
-        return null;
+        return DisplayUtils.getScaledIcon(
+                getRiskIconUrl(risk, confidence == Alert.CONFIDENCE_FALSE_POSITIVE));
     }
 
     @Deprecated
     public URL getIconUrl() {
-        if (confidence == Alert.CONFIDENCE_FALSE_POSITIVE) {
+        return getRiskIconUrl(risk, confidence == Alert.CONFIDENCE_FALSE_POSITIVE);
+    }
+
+    /**
+     * Gets the URL of the (unscaled) icon for the given risk.
+     *
+     * @param risk the risk, for example, {@link #RISK_HIGH}.
+     * @param falsePositive {@code true} if the alert is a false positive, which has its own icon
+     *     whatever the risk, {@code false} otherwise.
+     * @return the URL of the icon, or {@code null} if the risk is not valid.
+     * @since 2.18.0
+     */
+    public static URL getRiskIconUrl(int risk, boolean falsePositive) {
+        if (falsePositive) {
             // Special case - theres no risk - use the green flag
             return Constant.OK_FLAG_IMAGE_URL;
         }
 
-        switch (risk) {
-            case Alert.RISK_INFO:
-                return Constant.INFO_FLAG_IMAGE_URL;
-            case Alert.RISK_LOW:
-                return Constant.LOW_FLAG_IMAGE_URL;
-            case Alert.RISK_MEDIUM:
-                return Constant.MED_FLAG_IMAGE_URL;
-            case Alert.RISK_HIGH:
-                return Constant.HIGH_FLAG_IMAGE_URL;
-        }
-        return null;
+        return switch (risk) {
+            case RISK_INFO -> Constant.INFO_FLAG_IMAGE_URL;
+            case RISK_LOW -> Constant.LOW_FLAG_IMAGE_URL;
+            case RISK_MEDIUM -> Constant.MED_FLAG_IMAGE_URL;
+            case RISK_HIGH -> Constant.HIGH_FLAG_IMAGE_URL;
+            default -> null;
+        };
     }
 
     /**

@@ -856,6 +856,44 @@ public class AlertTreeModelUnitTest extends WithConfigsTest {
         assertEquals(a2, atModel.getRoot().getChildAt(0).getAlert());
     }
 
+    @Test
+    void shouldKeepAlertOfGroupWhenUpdatedAlertRemainsInGroup() {
+        // Given
+        Alert a1 = lowAlert(0, "https://www.example.com/1");
+        Alert a2 = lowAlert(1, "https://www.example.com/2");
+        atModel.addPath(a1);
+        atModel.addPath(a2);
+
+        // When - changed in a way that does not move it to another group
+        a1.setDescription("Changed description");
+        atModel.updatePath(a1);
+
+        // Then
+        assertEquals(a1, atModel.getRoot().getChildAt(0).getAlert());
+        assertGroupAlertsMatchGroup(atModel);
+    }
+
+    @Test
+    void shouldNotUseAlertChangedInPlaceForGroupWhileItsUpdateIsPending() {
+        // Given
+        Alert a1 = lowAlert(0, "https://www.example.com/1");
+        Alert a2 = lowAlert(1, "https://www.example.com/2");
+        Alert a3 = lowAlert(2, "https://www.example.com/3");
+        atModel.addPath(a1);
+        atModel.addPath(a2);
+        atModel.addPath(a3);
+
+        // When - both changed in place, only the first one updated
+        a1.setConfidence(Alert.CONFIDENCE_FALSE_POSITIVE);
+        a2.setConfidence(Alert.CONFIDENCE_FALSE_POSITIVE);
+        atModel.updatePath(a1);
+
+        // Then - the group uses the alert that still belongs to it
+        AlertNode lowGroup = atModel.getRoot().getChildAt(0);
+        assertEquals(Alert.RISK_LOW, lowGroup.getRisk());
+        assertEquals(a3, lowGroup.getAlert());
+    }
+
     private static Alert lowAlert(int id, String uri) {
         return newAlert(1, id, "Alert A", uri, uri, Alert.RISK_LOW, Alert.CONFIDENCE_MEDIUM);
     }

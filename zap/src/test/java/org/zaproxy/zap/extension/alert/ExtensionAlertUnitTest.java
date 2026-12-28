@@ -922,6 +922,30 @@ class ExtensionAlertUnitTest {
     }
 
     @Test
+    void shouldRemoveUpdatedAlertFromFilteredTreeWhenNoLongerInFilter() throws Exception {
+        // Given - an alert in scope, thus shown in the filtered tree
+        HistoryReference href = setUpExtensionWithDb();
+        extAlert.getAlertParam().load(new ZapXmlConfiguration());
+        Session session = Model.getSingleton().getSession();
+        given(session.isInScope((HistoryReference) any())).willReturn(true);
+        Alert alert = newAlertToRaise("https://www.example.com/1");
+        try (MockedStatic<HistoryReference> hr = mockStatic(HistoryReference.class)) {
+            hr.when(() -> HistoryReference.getTags(anyInt())).thenReturn(List.of());
+            extAlert.alertFound(alert, href);
+        }
+        assertEquals(1, extAlert.getFilteredTreeModel().getRoot().getChildCount());
+        // The alert is no longer in scope, and the filtered tree was not yet rebuilt
+        given(session.isInScope((HistoryReference) any())).willReturn(false);
+
+        // When
+        alert.setRiskConfidence(Alert.RISK_HIGH, Alert.CONFIDENCE_MEDIUM);
+        extAlert.updateAlertInTree(alert);
+
+        // Then - the stale node of the alert is not left in the filtered tree
+        assertEquals("- Alerts\n", TextAlertTree.toString(extAlert.getFilteredTreeModel()));
+    }
+
+    @Test
     void shouldUpdateAlertRebuiltWithoutMessage() throws Exception {
         // Given - an alert shown in the tree
         HistoryReference href = setUpExtensionWithDb();
