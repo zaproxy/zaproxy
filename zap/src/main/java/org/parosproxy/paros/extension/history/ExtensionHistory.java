@@ -596,22 +596,6 @@ public class ExtensionHistory extends ExtensionAdaptor implements SessionChanged
         return popupMenuPurgeHistory;
     }
 
-    /**
-     * This method initializes resendDialog
-     *
-     * @return org.parosproxy.paros.extension.history.ResendDialog
-     * @deprecated (2.12.0) Replaced by Requester add-on.
-     */
-    @Deprecated
-    public org.parosproxy.paros.extension.manualrequest.ManualRequestEditorDialog
-            getResendDialog() {
-        org.parosproxy.paros.extension.manualrequest.ManualRequestEditorDialog resendDialog =
-                new org.parosproxy.paros.extension.manualrequest.http.impl
-                        .ManualHttpRequestEditorDialog(true, "resend", "ui.dialogs.manreq");
-        resendDialog.setTitle(Constant.messages.getString("manReq.dialog.title")); // ZAP: i18n
-        return resendDialog;
-    }
-
     private PopupMenuTag getPopupMenuTag() {
         if (popupMenuTag == null) {
             popupMenuTag = new PopupMenuTag(this);

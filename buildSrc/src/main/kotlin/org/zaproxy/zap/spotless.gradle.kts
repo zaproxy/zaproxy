@@ -75,8 +75,6 @@ spotless {
                 "src/main/java/org/parosproxy/paros/extension/option/SecurityProtocolsPanel.java",
                 "src/main/java/org/parosproxy/paros/extension/option/ProxyExcludedDomainsTableModel.java",
                 "src/main/java/org/parosproxy/paros/extension/option/OptionsDatabasePanel.java",
-                "src/main/java/org/parosproxy/paros/extension/manualrequest/http/impl/HttpPanelSender.java",
-                "src/main/java/org/parosproxy/paros/extension/manualrequest/MessageSender.java",
                 "src/main/java/org/parosproxy/paros/extension/history/HistoryFilter.java",
                 "src/main/java/org/parosproxy/paros/extension/history/HistoryTableModel.java",
                 "src/main/java/org/parosproxy/paros/extension/history/ProxyListenerLogEventPublisher.java",
