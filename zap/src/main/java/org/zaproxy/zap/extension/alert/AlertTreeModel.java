@@ -221,10 +221,7 @@ class AlertTreeModel extends DefaultTreeModel {
         } else {
             // Cannot use removeNodeFromParent as the risk or name might have changed
             removeChildNode(parent, node);
-            if (parent.getChildCount() > 0 && parent.getAlert() == node.getAlert()) {
-                // The group node represents its first alert, which no longer belongs to it.
-                parent.setAlert(parent.getChildAt(0).getAlert());
-            }
+            replaceGroupAlertIfRemoved(parent, node);
             nodeStructureChanged(parent);
 
             if (parent.getChildCount() == 0) {
@@ -294,7 +291,20 @@ class AlertTreeModel extends DefaultTreeModel {
         return getRoot().getChildAt(idx);
     }
 
-    private static int getRisk(Alert alert) {
+    /**
+     * Replaces the alert of the group node, if it is the alert of the removed node, with the alert
+     * of its first remaining child.
+     *
+     * <p>The group node holds a sample alert (the one it was created with), which is used to render
+     * it, so it must not be one that no longer belongs to the group.
+     */
+    private static void replaceGroupAlertIfRemoved(AlertNode group, AlertNode removed) {
+        if (group.getChildCount() > 0 && group.getAlert() == removed.getAlert()) {
+            group.setAlert(group.getChildAt(0).getAlert());
+        }
+    }
+
+    static int getRisk(Alert alert) {
         if (alert.getConfidence() == Alert.CONFIDENCE_FALSE_POSITIVE) {
             // Special case!
             return -1;
@@ -350,9 +360,7 @@ class AlertTreeModel extends DefaultTreeModel {
 
             // Remove it
             this.removeNodeFromParent(node);
-            if (parent.getAlert() == node.getAlert()) {
-                parent.setAlert(parent.getChildAt(0).getAlert());
-            }
+            replaceGroupAlertIfRemoved(parent, node);
             this.nodeChanged(parent);
         }
     }

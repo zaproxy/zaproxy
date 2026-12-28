@@ -829,6 +829,15 @@ public class AlertTreeModelUnitTest extends WithConfigsTest {
         atModel.updatePath(a1);
 
         // Then
+        assertEquals(
+                """
+                - Alerts
+                  - High: Alert A
+                    - GET:https://www.example.com/1
+                  - Low: Alert A
+                    - GET:https://www.example.com/2
+                """,
+                TextAlertTree.toString(atModel));
         assertGroupAlertsMatchGroup(atModel);
     }
 
@@ -851,23 +860,23 @@ public class AlertTreeModelUnitTest extends WithConfigsTest {
         return newAlert(1, id, "Alert A", uri, uri, Alert.RISK_LOW, Alert.CONFIDENCE_MEDIUM);
     }
 
-    /** Asserts that the alert of each group node has the risk/false positive of the group. */
+    /**
+     * Asserts that the alert of each group node belongs to the group and has the risk of the group.
+     */
     private static void assertGroupAlertsMatchGroup(AlertTreeModel model) {
         AlertNode root = model.getRoot();
         for (int i = 0; i < root.getChildCount(); i++) {
             AlertNode group = root.getChildAt(i);
             Alert alert = group.getAlert();
-            boolean fpGroup = group.getRisk() == -1;
             assertEquals(
-                    fpGroup,
-                    alert.getConfidence() == Alert.CONFIDENCE_FALSE_POSITIVE,
-                    "False positive mismatch for group " + group.getNodeName());
-            if (!fpGroup) {
-                assertEquals(
-                        group.getRisk(),
-                        alert.getRisk(),
-                        "Risk mismatch for group " + group.getNodeName());
+                    group.getRisk(),
+                    AlertTreeModel.getRisk(alert),
+                    "Risk mismatch for group " + group.getNodeName());
+            boolean child = false;
+            for (int j = 0; j < group.getChildCount(); j++) {
+                child |= group.getChildAt(j).getAlert() == alert;
             }
+            assertTrue(child, "Alert is not in group " + group.getNodeName());
         }
     }
 
