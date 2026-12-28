@@ -362,7 +362,19 @@ class AlertTreeModel extends DefaultTreeModel {
     }
 
     public synchronized void deletePath(Alert alert) {
-        AlertNode node = findLeafNodeForAlert(getRoot(), alert);
+        deleteNode(findLeafNodeForAlert(getRoot(), alert));
+    }
+
+    /**
+     * Deletes the node of the given alert, if present, never the node of an equivalent alert.
+     *
+     * @param alert the alert to delete.
+     */
+    synchronized void deleteExactPath(Alert alert) {
+        deleteNode(findLeafNodeForAlert(getRoot(), alert, true));
+    }
+
+    private void deleteNode(AlertNode node) {
         if (node != null) {
             AlertNode parent = node.getParent();
             if (parent.isRoot()) {

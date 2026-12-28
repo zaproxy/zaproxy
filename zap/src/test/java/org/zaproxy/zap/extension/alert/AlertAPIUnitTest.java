@@ -24,6 +24,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.withSettings;
@@ -33,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Vector;
 import java.util.stream.Collectors;
+import javax.xml.parsers.DocumentBuilderFactory;
 import net.sf.json.JSONObject;
 import org.apache.commons.httpclient.URI;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +47,8 @@ import org.parosproxy.paros.db.RecordAlert;
 import org.parosproxy.paros.db.TableAlert;
 import org.parosproxy.paros.model.HistoryReference;
 import org.parosproxy.paros.model.Model;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
 import org.zaproxy.zap.WithConfigsTest;
 import org.zaproxy.zap.db.TableAlertTag;
 import org.zaproxy.zap.extension.api.ApiResponse;
@@ -209,6 +213,7 @@ public class AlertAPIUnitTest {
         AlertTreeModel model = treeModel();
         Alert alert = treeAlert(1, Alert.RISK_LOW, Alert.CONFIDENCE_MEDIUM);
         model.addPath(alert);
+        model.addPath(treeAlert(2, Alert.RISK_LOW, Alert.CONFIDENCE_MEDIUM));
         alert.setRisk(Alert.RISK_HIGH); // Without updating the tree
         // When
         ApiResponse response = api.handleApiView("alertCountsByRisk", new JSONObject());
@@ -237,6 +242,7 @@ public class AlertAPIUnitTest {
         AlertTreeModel model = treeModel();
         Alert alert = treeAlert(1, Alert.RISK_LOW, Alert.CONFIDENCE_MEDIUM);
         model.addPath(alert);
+        model.addPath(treeAlert(2, Alert.RISK_LOW, Alert.CONFIDENCE_MEDIUM));
         alert.setRisk(Alert.RISK_HIGH); // Without updating the tree
         // When
         ApiResponseList response =
@@ -259,7 +265,7 @@ public class AlertAPIUnitTest {
         assertThat(response.getItems().size(), is(Alert.NUMBER_RISKS + 1));
         ApiResponseList falsePositives =
                 (ApiResponseList) response.getItems().get(Alert.NUMBER_RISKS);
-        assertThat(falsePositives.getName(), is("False Positive"));
+        assertThat(falsePositives.getName(), is("FalsePositive"));
         assertThat(falsePositives.getItems().size(), is(1));
         for (int risk = Alert.RISK_INFO; risk <= Alert.RISK_HIGH; risk++) {
             assertThat(riskListSize(response, risk), is(0));
@@ -267,43 +273,42 @@ public class AlertAPIUnitTest {
     }
 
     @Test
-    void shouldListAlertsWithGroupNameAndRiskWhenAlertChangedInPlace() throws Exception {
+    void shouldNotListAlertChangedInPlaceUntilTreeUpdated() throws Exception {
         // Given
         AlertTreeModel model = treeModel();
         Alert alert = treeAlert(1, Alert.RISK_LOW, Alert.CONFIDENCE_MEDIUM);
         model.addPath(alert);
-        // Without updating the tree
-        alert.setName("Alert B");
-        alert.setRisk(Alert.RISK_HIGH);
+        model.addPath(treeAlert(2, Alert.RISK_LOW, Alert.CONFIDENCE_MEDIUM));
+        alert.setConfidence(Alert.CONFIDENCE_FALSE_POSITIVE); // Without updating the tree
         // When
         ApiResponseList response =
                 (ApiResponseList) api.handleApiView("alertsByRisk", new JSONObject());
+        // Then - only the alert that still belongs to the group is listed
+        String lowList = response.getItems().get(Alert.RISK_LOW).toJSON().toString();
+        assertThat(lowList, containsString("\"id\":\"2\""));
+        assertThat(lowList, not(containsString("\"id\":\"1\"")));
+        assertThat(riskListSize(response, Alert.NUMBER_RISKS), is(0));
+
+        // When - the tree is updated
+        model.updatePath(alert);
+        response = (ApiResponseList) api.handleApiView("alertsByRisk", new JSONObject());
         // Then
-        ApiResponseList group =
-                (ApiResponseList)
-                        ((ApiResponseList) response.getItems().get(Alert.RISK_LOW))
-                                .getItems()
-                                .get(0);
-        assertThat(group.getName(), is("Alert A"));
-        String json = group.toJSON().toString();
-        assertThat(json, containsString("\"name\":\"Alert A\""));
-        assertThat(json, containsString("\"risk\":\"Low\""));
+        assertThat(riskListSize(response, Alert.RISK_LOW), is(1));
+        assertThat(riskListSize(response, Alert.NUMBER_RISKS), is(1));
     }
 
     @Test
-    void shouldListFalsePositiveAlertsAsFalsePositiveWhenChangedInPlace() throws Exception {
+    void shouldConvertAlertsByRiskToXml() throws Exception {
         // Given
-        AlertTreeModel model = treeModel();
-        Alert alert = treeAlert(1, Alert.RISK_LOW, Alert.CONFIDENCE_FALSE_POSITIVE);
-        model.addPath(alert);
-        alert.setConfidence(Alert.CONFIDENCE_MEDIUM); // Without updating the tree
+        treeModel();
+        ApiResponse response = api.handleApiView("alertsByRisk", new JSONObject());
+        Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument();
+        Element root = doc.createElement("alertsByRisk");
         // When
-        ApiResponseList response =
-                (ApiResponseList) api.handleApiView("alertsByRisk", new JSONObject());
+        response.toXML(doc, root);
         // Then
-        String json = response.getItems().get(Alert.NUMBER_RISKS).toJSON().toString();
-        assertThat(json, containsString("\"confidence\":\"False Positive\""));
-        assertThat(json, containsString("\"risk\":\"Low\""));
+        assertThat(root.getChildNodes().getLength(), is(Alert.NUMBER_RISKS + 1));
+        assertThat(root.getLastChild().getNodeName(), is("FalsePositive"));
     }
 
     private AlertTreeModel treeModel() {
@@ -324,7 +329,7 @@ public class AlertAPIUnitTest {
         return alert;
     }
 
-    /** Gets the number of alert groups listed under the given risk. */
+    /** Gets the number of alert groups listed under the given risk, or false positives. */
     private static int riskListSize(ApiResponseList response, int risk) {
         return ((ApiResponseList) response.getItems().get(risk)).getItems().size();
     }

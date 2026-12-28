@@ -857,6 +857,43 @@ public class AlertTreeModelUnitTest extends WithConfigsTest {
     }
 
     @Test
+    void shouldNotDeleteEquivalentAlertWhenDeletingExactPath() {
+        // Given - an alert equivalent to the one in the tree but not itself in the tree
+        Alert a1 = lowAlert(0, "https://www.example.com/1");
+        Alert a2 = lowAlert(1, "https://www.example.com/1");
+        assertEquals(0, a1.compareTo(a2));
+        atModel.addPath(a1);
+
+        // When
+        atModel.deleteExactPath(a2);
+
+        // Then
+        assertEquals(
+                """
+                - Alerts
+                  - Low: Alert A
+                    - GET:https://www.example.com/1
+                """,
+                TextAlertTree.toString(atModel));
+    }
+
+    @Test
+    void shouldDeleteAlertWhenDeletingExactPath() {
+        // Given
+        Alert a1 = lowAlert(0, "https://www.example.com/1");
+        Alert a2 = lowAlert(1, "https://www.example.com/2");
+        atModel.addPath(a1);
+        atModel.addPath(a2);
+
+        // When
+        atModel.deleteExactPath(a1);
+
+        // Then
+        assertEquals(a2, atModel.getRoot().getChildAt(0).getAlert());
+        assertEquals(1, atModel.getRoot().getChildAt(0).getChildCount());
+    }
+
+    @Test
     void shouldKeepAlertOfGroupWhenUpdatedAlertRemainsInGroup() {
         // Given
         Alert a1 = lowAlert(0, "https://www.example.com/1");

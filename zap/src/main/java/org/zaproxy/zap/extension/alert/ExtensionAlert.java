@@ -669,7 +669,7 @@ public class ExtensionAlert extends ExtensionAdaptor
             this.getFilteredTreeModel().updatePath(alert);
         } else {
             // Remove it, if present, it no longer matches the filter
-            this.getFilteredTreeModel().deletePath(alert);
+            this.getFilteredTreeModel().deleteExactPath(alert);
         }
         this.recalcAlerts();
 

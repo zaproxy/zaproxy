@@ -276,8 +276,8 @@ public class AlertAPI extends ApiImplementor {
             for (int i = 0; i < list.length; i++) {
                 list[i] = new ApiResponseList(Alert.MSG_RISK[i]);
             }
-            ApiResponseList falsePositives =
-                    new ApiResponseList(Alert.MSG_CONFIDENCE[Alert.CONFIDENCE_FALSE_POSITIVE]);
+            // Used as an XML element name, so it cannot have spaces
+            ApiResponseList falsePositives = new ApiResponseList("FalsePositive");
 
             AlertTreeModel model = extension.getTreeModel();
             AlertNode root = model.getRoot();
@@ -285,7 +285,7 @@ public class AlertAPI extends ApiImplementor {
             while (enumAllAlerts.hasMoreElements()) {
                 AlertNode child = (AlertNode) enumAllAlerts.nextElement();
 
-                ApiResponseList alertList = filterAlertInstances(child, url, recurse);
+                ApiResponseList alertList = filterAlertInstances(model, child, url, recurse);
                 if (!alertList.getItems().isEmpty()) {
                     if (child.getRisk() == AlertTreeModel.FALSE_POSITIVE_RISK) {
                         falsePositives.addItem(alertList);
@@ -310,7 +310,7 @@ public class AlertAPI extends ApiImplementor {
             while (enumAllAlerts.hasMoreElements()) {
                 AlertNode child = (AlertNode) enumAllAlerts.nextElement();
 
-                ApiResponseList alertList = filterAlertInstances(child, url, recurse);
+                ApiResponseList alertList = filterAlertInstances(model, child, url, recurse);
                 if (!alertList.getItems().isEmpty()) {
                     if (child.getRisk() == AlertTreeModel.FALSE_POSITIVE_RISK) {
                         falsePositiveCount += 1;
@@ -441,11 +441,15 @@ public class AlertAPI extends ApiImplementor {
     }
 
     private static ApiResponseList filterAlertInstances(
-            AlertNode alertNode, String url, boolean recurse) {
+            AlertTreeModel model, AlertNode alertNode, String url, boolean recurse) {
         ApiResponseList alertList = new ApiResponseList(alertNode.getNodeName());
         Enumeration<?> enumAlertInsts = alertNode.children();
         while (enumAlertInsts.hasMoreElements()) {
             AlertNode childAlert = (AlertNode) enumAlertInsts.nextElement();
+            if (model.getGroupNode(childAlert.getAlert()) != alertNode) {
+                // Changed in place and no longer in this group, listed once the tree is updated
+                continue;
+            }
             if (!url.isEmpty()) {
                 String alertUrl = childAlert.getAlert().getUri();
                 if (!alertUrl.startsWith(url)) {
@@ -461,7 +465,7 @@ public class AlertAPI extends ApiImplementor {
                     }
                 }
             }
-            alertList.addItem(alertSummaryToSet(alertNode, childAlert.getAlert()));
+            alertList.addItem(alertSummaryToSet(childAlert.getAlert()));
         }
         return alertList;
     }
@@ -556,20 +560,12 @@ public class AlertAPI extends ApiImplementor {
         return new CustomApiResponseSet<>("alert", map);
     }
 
-    /**
-     * Creates the summary of the given alert, with the name, risk, and confidence of the given
-     * group, the alert might have been changed in place and the tree not yet updated.
-     */
-    private static ApiResponseSet<String> alertSummaryToSet(AlertNode group, Alert alert) {
-        boolean falsePositive = group.getRisk() == AlertTreeModel.FALSE_POSITIVE_RISK;
+    private static ApiResponseSet<String> alertSummaryToSet(Alert alert) {
         Map<String, String> map = new HashMap<>();
         map.put("id", String.valueOf(alert.getAlertId()));
-        map.put("name", group.getNodeName());
-        map.put("risk", Alert.MSG_RISK[falsePositive ? alert.getRisk() : group.getRisk()]);
-        map.put(
-                "confidence",
-                Alert.MSG_CONFIDENCE[
-                        falsePositive ? Alert.CONFIDENCE_FALSE_POSITIVE : alert.getConfidence()]);
+        map.put("name", alert.getName());
+        map.put("risk", Alert.MSG_RISK[alert.getRisk()]);
+        map.put("confidence", Alert.MSG_CONFIDENCE[alert.getConfidence()]);
         map.put("url", alert.getUri());
         map.put("param", alert.getParam());
 
