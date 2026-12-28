@@ -143,7 +143,8 @@ class KeyStrokeDisplayUnitTest {
                 Arguments.of(KeyEvent.VK_SUBTRACT, "-"),
                 Arguments.of(KeyEvent.VK_MULTIPLY, "*"),
                 Arguments.of(KeyEvent.VK_DIVIDE, "/"),
-                Arguments.of(KeyEvent.VK_DECIMAL, "."));
+                Arguments.of(KeyEvent.VK_DECIMAL, "."),
+                Arguments.of(KeyEvent.VK_SEPARATOR, "Separator"));
     }
 
     @ParameterizedTest

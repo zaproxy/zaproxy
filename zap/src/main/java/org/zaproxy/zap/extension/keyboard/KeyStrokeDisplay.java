@@ -179,7 +179,7 @@ public final class KeyStrokeDisplay {
             case KeyEvent.VK_SUBTRACT -> "-";
             case KeyEvent.VK_MULTIPLY -> "*";
             case KeyEvent.VK_DIVIDE -> "/";
-            case KeyEvent.VK_SEPARATOR -> Constant.messages.getString("keyboard.key.enter");
+            case KeyEvent.VK_SEPARATOR -> Constant.messages.getString("keyboard.key.separator");
             case KeyEvent.VK_DECIMAL -> ".";
             case KeyEvent.VK_BACK_SPACE -> Constant.messages.getString("keyboard.key.backspace");
             case KeyEvent.VK_TAB -> Constant.messages.getString("keyboard.key.tab");
