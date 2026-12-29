@@ -48,7 +48,6 @@ public class ExtensionProxies extends ExtensionAdaptor implements OptionsChanged
     public static final String ZAP_PROXY_THREAD_PREFIX = "ZAP-";
 
     private ProxiesParam proxiesParam = null;
-    private OptionsProxiesPanel optionsProxiesPanel = null;
     private Map<String, org.parosproxy.paros.core.proxy.ProxyServer> proxyServers = new HashMap<>();
 
     private static Logger log = LogManager.getLogger(ExtensionProxies.class);
@@ -79,10 +78,6 @@ public class ExtensionProxies extends ExtensionAdaptor implements OptionsChanged
 
         extensionHook.addOptionsParamSet(this.getParam());
         extensionHook.addOptionsChangedListener(this);
-
-        if (getView() != null) {
-            extensionHook.getHookView().addOptionPanel(getOptionsProxiesPanel());
-        }
 
         extensionHook.addApiImplementor(new ProxiesAPI(this));
     }
@@ -259,13 +254,6 @@ public class ExtensionProxies extends ExtensionAdaptor implements OptionsChanged
                     // Ignore
                 }
         }
-    }
-
-    private OptionsProxiesPanel getOptionsProxiesPanel() {
-        if (optionsProxiesPanel == null) {
-            optionsProxiesPanel = new OptionsProxiesPanel(this);
-        }
-        return optionsProxiesPanel;
     }
 
     private ProxiesParam getParam() {
