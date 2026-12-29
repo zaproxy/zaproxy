@@ -276,20 +276,26 @@ public class AlertAPI extends ApiImplementor {
             for (int i = 0; i < list.length; i++) {
                 list[i] = new ApiResponseList(Alert.MSG_RISK[i]);
             }
+            // Used as an XML element name, so it cannot have spaces
+            ApiResponseList falsePositives = new ApiResponseList("FalsePositive");
 
             AlertTreeModel model = extension.getTreeModel();
             AlertNode root = model.getRoot();
             Enumeration<?> enumAllAlerts = root.children();
             while (enumAllAlerts.hasMoreElements()) {
                 AlertNode child = (AlertNode) enumAllAlerts.nextElement();
-                Alert alert = child.getAlert();
 
-                ApiResponseList alertList = filterAlertInstances(child, url, recurse);
+                ApiResponseList alertList = filterAlertInstances(model, child, url, recurse);
                 if (!alertList.getItems().isEmpty()) {
-                    list[alert.getRisk()].addItem(alertList);
+                    if (child.getRisk() == AlertTreeModel.FALSE_POSITIVE_RISK) {
+                        falsePositives.addItem(alertList);
+                    } else {
+                        list[child.getRisk()].addItem(alertList);
+                    }
                 }
             }
             Arrays.stream(list).forEach(resultList::addItem);
+            resultList.addItem(falsePositives);
         } else if (VIEW_ALERT_COUNTS_BY_RISK.equals(name)) {
             String url = this.getParam(params, PARAM_URL, "");
             boolean recurse = this.getParam(params, PARAM_RECURSE, false);
@@ -303,14 +309,13 @@ public class AlertAPI extends ApiImplementor {
             Enumeration<?> enumAllAlerts = root.children();
             while (enumAllAlerts.hasMoreElements()) {
                 AlertNode child = (AlertNode) enumAllAlerts.nextElement();
-                Alert alert = child.getAlert();
 
-                ApiResponseList alertList = filterAlertInstances(child, url, recurse);
+                ApiResponseList alertList = filterAlertInstances(model, child, url, recurse);
                 if (!alertList.getItems().isEmpty()) {
-                    if (alert.getConfidence() == Alert.CONFIDENCE_FALSE_POSITIVE) {
+                    if (child.getRisk() == AlertTreeModel.FALSE_POSITIVE_RISK) {
                         falsePositiveCount += 1;
                     } else {
-                        riskCounts[alert.getRisk()] += 1;
+                        riskCounts[child.getRisk()] += 1;
                     }
                 }
             }
@@ -436,11 +441,15 @@ public class AlertAPI extends ApiImplementor {
     }
 
     private static ApiResponseList filterAlertInstances(
-            AlertNode alertNode, String url, boolean recurse) {
-        ApiResponseList alertList = new ApiResponseList(alertNode.getAlert().getName());
+            AlertTreeModel model, AlertNode alertNode, String url, boolean recurse) {
+        ApiResponseList alertList = new ApiResponseList(alertNode.getNodeName());
         Enumeration<?> enumAlertInsts = alertNode.children();
         while (enumAlertInsts.hasMoreElements()) {
             AlertNode childAlert = (AlertNode) enumAlertInsts.nextElement();
+            if (model.getGroupNode(childAlert.getAlert()) != alertNode) {
+                // Changed in place and no longer in this group, listed once the tree is updated
+                continue;
+            }
             if (!url.isEmpty()) {
                 String alertUrl = childAlert.getAlert().getUri();
                 if (!alertUrl.startsWith(url)) {

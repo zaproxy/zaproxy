@@ -44,6 +44,9 @@ class AlertTreeModel extends DefaultTreeModel {
     private ExtensionAlert ext;
     private boolean mainTreeModel;
 
+    /** The risk of the nodes of false positive alerts, which are grouped separately. */
+    static final int FALSE_POSITIVE_RISK = -1;
+
     AlertTreeModel(ExtensionAlert ext) {
         this(ext, true);
     }
@@ -160,15 +163,12 @@ class AlertTreeModel extends DefaultTreeModel {
 
     public AlertNode getAlertNode(Alert alert) {
         AlertNode parent = getRoot();
-        int risk = alert.getRisk();
-        if (alert.getConfidence() == Alert.CONFIDENCE_FALSE_POSITIVE) {
-            // Special case!
-            risk = -1;
-        }
-
         AlertNode needle =
                 new AlertNode(
-                        risk, alert.getName(), alert.getAlertRef(), GROUP_ALERT_CHILD_COMPARATOR);
+                        getRisk(alert),
+                        alert.getName(),
+                        alert.getAlertRef(),
+                        GROUP_ALERT_CHILD_COMPARATOR);
         needle.setAlert(alert);
         int idx = parent.findIndex(needle);
         if (idx < 0) {
@@ -221,6 +221,10 @@ class AlertTreeModel extends DefaultTreeModel {
         } else {
             // Cannot use removeNodeFromParent as the risk or name might have changed
             removeChildNode(parent, node);
+            if (node.getAlert() != alert || !isInGroup(parent, alert)) {
+                // Otherwise the alert is added back to the same group, it can remain its alert
+                replaceGroupAlertIfRemoved(parent, node);
+            }
             nodeStructureChanged(parent);
 
             if (parent.getChildCount() == 0) {
@@ -290,10 +294,42 @@ class AlertTreeModel extends DefaultTreeModel {
         return getRoot().getChildAt(idx);
     }
 
-    private static int getRisk(Alert alert) {
+    /**
+     * Replaces the alert of the group node, if it is the alert of the removed node, with the alert
+     * of its first remaining child that still belongs to the group, or of its first child if none
+     * does.
+     *
+     * <p>The group node holds a sample alert (the one it was created with), which is shown when the
+     * group is selected, so it must not be one that no longer belongs to the group.
+     *
+     * <p>A child might not belong to the group if it was changed in place and its update is still
+     * pending.
+     */
+    private void replaceGroupAlertIfRemoved(AlertNode group, AlertNode removed) {
+        if (group.getChildCount() == 0 || group.getAlert() != removed.getAlert()) {
+            return;
+        }
+        for (int i = 0; i < group.getChildCount(); i++) {
+            Alert alert = group.getChildAt(i).getAlert();
+            if (isInGroup(group, alert)) {
+                group.setAlert(alert);
+                return;
+            }
+        }
+        group.setAlert(group.getChildAt(0).getAlert());
+    }
+
+    /**
+     * Tells whether or not the given alert belongs to the given group node, in its current state.
+     */
+    private boolean isInGroup(AlertNode group, Alert alert) {
+        return getGroupNode(alert) == group;
+    }
+
+    static int getRisk(Alert alert) {
         if (alert.getConfidence() == Alert.CONFIDENCE_FALSE_POSITIVE) {
             // Special case!
-            return -1;
+            return FALSE_POSITIVE_RISK;
         }
         return alert.getRisk();
     }
@@ -326,7 +362,19 @@ class AlertTreeModel extends DefaultTreeModel {
     }
 
     public synchronized void deletePath(Alert alert) {
-        AlertNode node = findLeafNodeForAlert(getRoot(), alert);
+        deleteNode(findLeafNodeForAlert(getRoot(), alert));
+    }
+
+    /**
+     * Deletes the node of the given alert, if present, never the node of an equivalent alert.
+     *
+     * @param alert the alert to delete.
+     */
+    synchronized void deleteExactPath(Alert alert) {
+        deleteNode(findLeafNodeForAlert(getRoot(), alert, true));
+    }
+
+    private void deleteNode(AlertNode node) {
         if (node != null) {
             AlertNode parent = node.getParent();
             if (parent.isRoot()) {
@@ -346,9 +394,7 @@ class AlertTreeModel extends DefaultTreeModel {
 
             // Remove it
             this.removeNodeFromParent(node);
-            if (parent.getAlert() == node.getAlert()) {
-                parent.setAlert(parent.getChildAt(0).getAlert());
-            }
+            replaceGroupAlertIfRemoved(parent, node);
             this.nodeChanged(parent);
         }
     }

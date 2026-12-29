@@ -791,6 +791,170 @@ public class AlertTreeModelUnitTest extends WithConfigsTest {
         assertEquals(a4, atModel.getRoot().getChildAt(0).getChildAt(0).getAlert());
     }
 
+    @Test
+    void shouldNotUseUpdatedAlertForGroupWhenFalsePositiveSetInPlace() {
+        // Given - two alerts in the same group, the group node holds the first one
+        Alert a1 = lowAlert(0, "https://www.example.com/1");
+        Alert a2 = lowAlert(1, "https://www.example.com/2");
+        atModel.addPath(a1);
+        atModel.addPath(a2);
+
+        // When - the first is set as false positive, same instance as done in the UI
+        a1.setConfidence(Alert.CONFIDENCE_FALSE_POSITIVE);
+        atModel.updatePath(a1);
+
+        // Then - the group of the other alert does not show the false positive alert
+        assertEquals(
+                """
+                - Alerts
+                  - Low: Alert A
+                    - GET:https://www.example.com/2
+                  - False Positive: Alert A
+                    - GET:https://www.example.com/1
+                """,
+                TextAlertTree.toString(atModel));
+        assertGroupAlertsMatchGroup(atModel);
+    }
+
+    @Test
+    void shouldNotUseUpdatedAlertForGroupWhenRiskChangedInPlace() {
+        // Given
+        Alert a1 = lowAlert(0, "https://www.example.com/1");
+        Alert a2 = lowAlert(1, "https://www.example.com/2");
+        atModel.addPath(a1);
+        atModel.addPath(a2);
+
+        // When
+        a1.setRisk(Alert.RISK_HIGH);
+        atModel.updatePath(a1);
+
+        // Then
+        assertEquals(
+                """
+                - Alerts
+                  - High: Alert A
+                    - GET:https://www.example.com/1
+                  - Low: Alert A
+                    - GET:https://www.example.com/2
+                """,
+                TextAlertTree.toString(atModel));
+        assertGroupAlertsMatchGroup(atModel);
+    }
+
+    @Test
+    void shouldNotUseDeletedAlertForGroup() {
+        // Given
+        Alert a1 = lowAlert(0, "https://www.example.com/1");
+        Alert a2 = lowAlert(1, "https://www.example.com/2");
+        atModel.addPath(a1);
+        atModel.addPath(a2);
+
+        // When
+        atModel.deletePath(a1);
+
+        // Then
+        assertEquals(a2, atModel.getRoot().getChildAt(0).getAlert());
+    }
+
+    @Test
+    void shouldNotDeleteEquivalentAlertWhenDeletingExactPath() {
+        // Given - an alert equivalent to the one in the tree but not itself in the tree
+        Alert a1 = lowAlert(0, "https://www.example.com/1");
+        Alert a2 = lowAlert(1, "https://www.example.com/1");
+        assertEquals(0, a1.compareTo(a2));
+        atModel.addPath(a1);
+
+        // When
+        atModel.deleteExactPath(a2);
+
+        // Then
+        assertEquals(
+                """
+                - Alerts
+                  - Low: Alert A
+                    - GET:https://www.example.com/1
+                """,
+                TextAlertTree.toString(atModel));
+    }
+
+    @Test
+    void shouldDeleteAlertWhenDeletingExactPath() {
+        // Given
+        Alert a1 = lowAlert(0, "https://www.example.com/1");
+        Alert a2 = lowAlert(1, "https://www.example.com/2");
+        atModel.addPath(a1);
+        atModel.addPath(a2);
+
+        // When
+        atModel.deleteExactPath(a1);
+
+        // Then
+        assertEquals(a2, atModel.getRoot().getChildAt(0).getAlert());
+        assertEquals(1, atModel.getRoot().getChildAt(0).getChildCount());
+    }
+
+    @Test
+    void shouldKeepAlertOfGroupWhenUpdatedAlertRemainsInGroup() {
+        // Given
+        Alert a1 = lowAlert(0, "https://www.example.com/1");
+        Alert a2 = lowAlert(1, "https://www.example.com/2");
+        atModel.addPath(a1);
+        atModel.addPath(a2);
+
+        // When - changed in a way that does not move it to another group
+        a1.setDescription("Changed description");
+        atModel.updatePath(a1);
+
+        // Then
+        assertEquals(a1, atModel.getRoot().getChildAt(0).getAlert());
+        assertGroupAlertsMatchGroup(atModel);
+    }
+
+    @Test
+    void shouldNotUseAlertChangedInPlaceForGroupWhileItsUpdateIsPending() {
+        // Given
+        Alert a1 = lowAlert(0, "https://www.example.com/1");
+        Alert a2 = lowAlert(1, "https://www.example.com/2");
+        Alert a3 = lowAlert(2, "https://www.example.com/3");
+        atModel.addPath(a1);
+        atModel.addPath(a2);
+        atModel.addPath(a3);
+
+        // When - both changed in place, only the first one updated
+        a1.setConfidence(Alert.CONFIDENCE_FALSE_POSITIVE);
+        a2.setConfidence(Alert.CONFIDENCE_FALSE_POSITIVE);
+        atModel.updatePath(a1);
+
+        // Then - the group uses the alert that still belongs to it
+        AlertNode lowGroup = atModel.getRoot().getChildAt(0);
+        assertEquals(Alert.RISK_LOW, lowGroup.getRisk());
+        assertEquals(a3, lowGroup.getAlert());
+    }
+
+    private static Alert lowAlert(int id, String uri) {
+        return newAlert(1, id, "Alert A", uri, uri, Alert.RISK_LOW, Alert.CONFIDENCE_MEDIUM);
+    }
+
+    /**
+     * Asserts that the alert of each group node belongs to the group and has the risk of the group.
+     */
+    private static void assertGroupAlertsMatchGroup(AlertTreeModel model) {
+        AlertNode root = model.getRoot();
+        for (int i = 0; i < root.getChildCount(); i++) {
+            AlertNode group = root.getChildAt(i);
+            Alert alert = group.getAlert();
+            assertEquals(
+                    group.getRisk(),
+                    AlertTreeModel.getRisk(alert),
+                    "Risk mismatch for group " + group.getNodeName());
+            boolean child = false;
+            for (int j = 0; j < group.getChildCount(); j++) {
+                child |= group.getChildAt(j).getAlert() == alert;
+            }
+            assertTrue(child, "Alert is not in group " + group.getNodeName());
+        }
+    }
+
     /**
      * Updates the given alert in the tree as the alert filter does, i.e. with a new alert instance
      * with false positive confidence, calling the update twice as done by {@code ExtensionAlert}

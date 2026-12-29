@@ -23,20 +23,63 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.lessThan;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 
+import java.net.URL;
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.parosproxy.paros.Constant;
 import org.parosproxy.paros.core.scanner.Alert.Builder;
 import org.parosproxy.paros.db.RecordAlert;
 import org.parosproxy.paros.model.HistoryReference;
 
 class AlertUnitTest {
+
+    @ParameterizedTest
+    @CsvSource({"0, INFO", "1, LOW", "2, MED", "3, HIGH"})
+    void shouldGetRiskIconUrl(int risk, String flag) throws Exception {
+        // Given
+        URL expected = (URL) Constant.class.getField(flag + "_FLAG_IMAGE_URL").get(null);
+        // When
+        URL url = Alert.getRiskIconUrl(risk, false);
+        // Then
+        assertThat(url, is(equalTo(expected)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {-1, 0, 1, 2, 3})
+    void shouldGetFalsePositiveIconUrlWhateverTheRisk(int risk) {
+        // Given / When
+        URL url = Alert.getRiskIconUrl(risk, true);
+        // Then
+        assertThat(url, is(equalTo(Constant.OK_FLAG_IMAGE_URL)));
+    }
+
+    @Test
+    void shouldGetNoRiskIconUrlForInvalidRisk() {
+        // Given / When
+        URL url = Alert.getRiskIconUrl(4, false);
+        // Then
+        assertThat(url, is(nullValue()));
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
+    void shouldGetIconUrlOfAlert() {
+        // Given
+        Alert alert = new Alert(1, Alert.RISK_HIGH, Alert.CONFIDENCE_FALSE_POSITIVE, "Alert");
+        // When
+        URL url = alert.getIconUrl();
+        // Then
+        assertThat(url, is(equalTo(Constant.OK_FLAG_IMAGE_URL)));
+    }
 
     @Test
     void shouldHaveNoHistoryIdByDefault() {

@@ -519,7 +519,7 @@ public class ExtensionAlert extends ExtensionAdaptor
         return treeModel;
     }
 
-    private AlertTreeModel getFilteredTreeModel() {
+    AlertTreeModel getFilteredTreeModel() {
         if (filteredTreeModel == null) {
             // The filtered tree is a subset of the main tree, it does not apply the systemic limit
             filteredTreeModel = new AlertTreeModel(this, false);
@@ -667,6 +667,9 @@ public class ExtensionAlert extends ExtensionAdaptor
         this.getTreeModel().updatePath(alert);
         if (isInFilter(alert)) {
             this.getFilteredTreeModel().updatePath(alert);
+        } else {
+            // Remove it, if present, it no longer matches the filter
+            this.getFilteredTreeModel().deleteExactPath(alert);
         }
         this.recalcAlerts();
 
