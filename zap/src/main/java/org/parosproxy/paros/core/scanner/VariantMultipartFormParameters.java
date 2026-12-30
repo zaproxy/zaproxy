@@ -268,9 +268,7 @@ public class VariantMultipartFormParameters implements Variant {
         this.setParameter(
                 msg,
                 inputVectors.stream().map(InputVector::getPosition).collect(Collectors.toList()),
-                inputVectors.stream()
-                        .map(VariantMultipartFormParameters::getFieldName)
-                        .collect(Collectors.toList()),
+                inputVectors.stream().map(VariantMultipartFormParameters::getFieldName).toList(),
                 inputVectors.stream().map(InputVector::getValue).collect(Collectors.toList()));
     }
 
