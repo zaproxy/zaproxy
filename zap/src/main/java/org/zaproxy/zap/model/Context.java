@@ -30,6 +30,7 @@ import java.util.regex.PatternSyntaxException;
 import javax.swing.tree.TreeNode;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.parosproxy.paros.Constant;
 import org.parosproxy.paros.core.scanner.Alert;
 import org.parosproxy.paros.model.HistoryReference;
 import org.parosproxy.paros.model.Session;
@@ -620,6 +621,10 @@ public class Context {
     }
 
     public void restructureSiteTree() {
+        if (Constant.isLowMemoryOptionSet()) {
+            return;
+        }
+
         if (!View.isInitialised() || EventQueue.isDispatchThread()) {
             restructureSiteTreeEventHandler();
         } else {

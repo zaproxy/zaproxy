@@ -95,6 +95,7 @@
 // ZAP: 2023/05/21 Allow context import functionality to accept an XML config as input (Issue 7421).
 // ZAP: 2023/06/02 Allow to set the global exclude URLs.
 // ZAP: 2024/01/19 Use the non-regex hierarchic name of a node to check if it is in scope.
+// ZAP: 2026/12/15 Do not access the Sites tree when opening a session with low memory option.
 package org.parosproxy.paros.model;
 
 import java.awt.EventQueue;
@@ -369,26 +370,28 @@ public class Session {
             try {
                 historyRef = new HistoryReference(historyId);
 
-                if (View.isInitialised()) {
-                    final HistoryReference hRef = historyRef;
-                    final HttpMessage msg = historyRef.getHttpMessage();
-                    EventQueue.invokeAndWait(
-                            new Runnable() {
+                if (!Constant.isLowMemoryOptionSet()) {
+                    if (View.isInitialised()) {
+                        final HistoryReference hRef = historyRef;
+                        final HttpMessage msg = historyRef.getHttpMessage();
+                        EventQueue.invokeAndWait(
+                                new Runnable() {
 
-                                @Override
-                                public void run() {
-                                    SiteNode sn = getSiteTree().addPath(hRef, msg);
-                                    if (sn != null) {
-                                        sn.setIncludedInScope(isIncludedInScope(sn), false);
-                                        sn.setExcludedFromScope(isExcludedFromScope(sn), false);
+                                    @Override
+                                    public void run() {
+                                        SiteNode sn = getSiteTree().addPath(hRef, msg);
+                                        if (sn != null) {
+                                            sn.setIncludedInScope(isIncludedInScope(sn), false);
+                                            sn.setExcludedFromScope(isExcludedFromScope(sn), false);
+                                        }
                                     }
-                                }
-                            });
-                } else {
-                    SiteNode sn = getSiteTree().addPath(historyRef);
-                    if (sn != null) {
-                        sn.setIncludedInScope(this.isIncludedInScope(sn), false);
-                        sn.setExcludedFromScope(this.isExcludedFromScope(sn), false);
+                                });
+                    } else {
+                        SiteNode sn = getSiteTree().addPath(historyRef);
+                        if (sn != null) {
+                            sn.setIncludedInScope(this.isIncludedInScope(sn), false);
+                            sn.setExcludedFromScope(this.isExcludedFromScope(sn), false);
+                        }
                     }
                 }
                 // ZAP: Load alerts from db
@@ -420,19 +423,21 @@ public class Session {
             try {
                 historyRef = new HistoryReference(historyId);
 
-                if (View.isInitialised()) {
-                    final HistoryReference hRef = historyRef;
-                    final HttpMessage msg = historyRef.getHttpMessage();
-                    EventQueue.invokeAndWait(
-                            new Runnable() {
+                if (!Constant.isLowMemoryOptionSet()) {
+                    if (View.isInitialised()) {
+                        final HistoryReference hRef = historyRef;
+                        final HttpMessage msg = historyRef.getHttpMessage();
+                        EventQueue.invokeAndWait(
+                                new Runnable() {
 
-                                @Override
-                                public void run() {
-                                    getSiteTree().addPath(hRef, msg);
-                                }
-                            });
-                } else {
-                    getSiteTree().addPath(historyRef);
+                                    @Override
+                                    public void run() {
+                                        getSiteTree().addPath(hRef, msg);
+                                    }
+                                });
+                    } else {
+                        getSiteTree().addPath(historyRef);
+                    }
                 }
 
                 historyRef.loadAlerts();
@@ -553,7 +558,7 @@ public class Session {
             ctx.restructureSiteTree();
         }
 
-        if (View.isInitialised()) {
+        if (View.isInitialised() && !Constant.isLowMemoryOptionSet()) {
             View.getSingleton().getSiteTreePanel().getTreeSite().setModel(siteTree);
             View.getSingleton().getSiteTreePanel().expandRoot();
         }
