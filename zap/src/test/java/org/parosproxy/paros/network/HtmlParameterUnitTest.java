@@ -207,4 +207,16 @@ class HtmlParameterUnitTest extends HttpBodyTestUtils {
         assertThat(pA.compareTo(pNull), is(equalTo(1)));
         assertThat(pNull.compareTo(pA), is(equalTo(-1)));
     }
+
+    @Test
+    void shouldCreateCookieFromLineWithOnlySemicolons() {
+        // Given
+        String cookieLine = ";";
+        // When
+        HtmlParameter parameter = new HtmlParameter(cookieLine);
+        // Then
+        assertThat(parameter.getType(), is(equalTo(HtmlParameter.Type.cookie)));
+        assertThat(parameter.getName(), is(equalTo("")));
+        assertThat(parameter.getValue(), is(equalTo("")));
+    }
 }

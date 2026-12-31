@@ -189,4 +189,13 @@ class HttpResponseHeaderUnitTest {
         hrh.setHeader(HttpHeader.CONTENT_TYPE, contentType);
         return hrh;
     }
+
+    @Test
+    void shouldParseCookieParamsWhenSetCookieValueIsOnlySemicolon() throws Exception {
+        // Given
+        HttpResponseHeader header =
+                new HttpResponseHeader("HTTP/1.1 200 OK\r\nSet-Cookie: ;\r\n\r\n");
+        // When / Then
+        assertThat(header.getCookieParams().size(), is(equalTo(1)));
+    }
 }
