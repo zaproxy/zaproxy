@@ -71,6 +71,12 @@ public class HtmlParameter implements Comparable<HtmlParameter> {
         validateNotNull(cookieLine, "cookieLine");
         this.type = Type.cookie;
         String[] array = cookieLine.split(";");
+        if (array.length == 0) {
+            // A cookie line made up only of ';' separators splits into no tokens.
+            this.name = "";
+            this.value = "";
+            return;
+        }
         int eqOffset = array[0].indexOf('=');
         if (eqOffset == -1) {
             this.name = "";
