@@ -42,7 +42,6 @@ import org.parosproxy.paros.Constant;
 import org.parosproxy.paros.model.HistoryReference;
 import org.parosproxy.paros.model.Model;
 import org.zaproxy.zap.view.table.HistoryReferencesTable;
-import org.zaproxy.zap.view.table.HistoryReferencesTableModel.Column;
 
 /** A {@code HistoryReferencesTable} for History tab. */
 @SuppressWarnings("serial")
@@ -124,31 +123,12 @@ class HistoryTable extends HistoryReferencesTable {
 
     /**
      * Sets the callback invoked when the user requests the full notes edit dialog for the ADV_NOTES
-     * column (via cmd/ctrl+click or double-click).
+     * column (via double-click).
      *
      * @param opener a consumer that receives the {@code HistoryReference} for the targeted row.
      */
     void setAdvNotesDialogOpener(Consumer<HistoryReference> opener) {
         this.advNotesDialogOpener = opener;
-    }
-
-    @Override
-    public boolean editCellAt(int row, int col, EventObject e) {
-        if (e instanceof MouseEvent && advNotesDialogOpener != null) {
-            int modelCol = convertColumnIndexToModel(col);
-            if (modelCol >= 0
-                    && modelCol < getModel().getColumnCount()
-                    && getModel().getColumn(modelCol) == Column.ADV_NOTES) {
-                MouseEvent me = (MouseEvent) e;
-                int shortcutMask = Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
-                if ((me.getModifiersEx() & shortcutMask) != 0) {
-                    SwingUtilities.invokeLater(
-                            () -> advNotesDialogOpener.accept(getHistoryReferenceAtViewRow(row)));
-                    return false;
-                }
-            }
-        }
-        return super.editCellAt(row, col, e);
     }
 
     /**
@@ -170,7 +150,7 @@ class HistoryTable extends HistoryReferencesTable {
      *   <li>Ctrl/Cmd+Enter — commits the edit
      *   <li>Tab — commits the edit
      *   <li>Escape — cancels the edit
-     *   <li>Double-click — cancels the edit and opens the full notes dialog
+     *   <li>Double-click — commits the edit and opens the full notes dialog
      * </ul>
      */
     private class AdvNotesCellEditor extends AbstractCellEditor implements TableCellEditor {
@@ -181,7 +161,8 @@ class HistoryTable extends HistoryReferencesTable {
 
         private final JTextArea textArea;
         private final JScrollPane scrollPane;
-        private int editingRow = -1;
+        private HistoryReference editingReference;
+        private String originalText;
         private int originalRowHeight;
 
         AdvNotesCellEditor() {
@@ -189,7 +170,27 @@ class HistoryTable extends HistoryReferencesTable {
             textArea.setLineWrap(true);
             textArea.setWrapStyleWord(true);
 
-            scrollPane = new JScrollPane(textArea);
+            scrollPane =
+                    new JScrollPane(textArea) {
+                        private static final long serialVersionUID = 1L;
+
+                        @Override
+                        protected boolean processKeyBinding(
+                                KeyStroke ks, KeyEvent e, int condition, boolean pressed) {
+                            // The table passes the keys which started the edit to this component.
+                            // Move the focus to the text area and, as the focus changes too late
+                            // for the character already typed, add it directly.
+                            if (condition == WHEN_FOCUSED) {
+                                textArea.requestFocusInWindow();
+                                if (e.getID() == KeyEvent.KEY_TYPED
+                                        && !Character.isISOControl(e.getKeyChar())) {
+                                    textArea.replaceSelection(String.valueOf(e.getKeyChar()));
+                                    return true;
+                                }
+                            }
+                            return super.processKeyBinding(ks, e, condition, pressed);
+                        }
+                    };
             scrollPane.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
             scrollPane.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
 
@@ -243,16 +244,33 @@ class HistoryTable extends HistoryReferencesTable {
                             if (SwingUtilities.isLeftMouseButton(e)
                                     && e.getClickCount() >= 2
                                     && advNotesDialogOpener != null) {
-                                int rowSnapshot = editingRow;
+                                HistoryReference reference = editingReference;
                                 SwingUtilities.invokeLater(
                                         () -> {
-                                            cancelCellEditing();
-                                            advNotesDialogOpener.accept(
-                                                    getHistoryReferenceAtViewRow(rowSnapshot));
+                                            stopCellEditing();
+                                            advNotesDialogOpener.accept(reference);
                                         });
                             }
                         }
                     });
+        }
+
+        @Override
+        public boolean isCellEditable(EventObject e) {
+            // Leave Ctrl/Cmd+click to row multi-selection.
+            if (e instanceof MouseEvent) {
+                int shortcutMask = Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
+                return (((MouseEvent) e).getModifiersEx() & shortcutMask) == 0;
+            }
+            if (e instanceof KeyEvent) {
+                // Shortcuts, such as quit, should not start an edit. AltGr, which some platforms
+                // report as Ctrl+Alt, is still allowed as it is used to type characters.
+                KeyEvent keyEvent = (KeyEvent) e;
+                return keyEvent.isAltDown()
+                        || keyEvent.isAltGraphDown()
+                        || !(keyEvent.isControlDown() || keyEvent.isMetaDown());
+            }
+            return true;
         }
 
         @Override
@@ -264,10 +282,11 @@ class HistoryTable extends HistoryReferencesTable {
         public Component getTableCellEditorComponent(
                 JTable table, Object value, boolean isSelected, int row, int column) {
             textArea.setFont(table.getFont());
-            textArea.setText(Objects.toString(value, ""));
+            originalText = Objects.toString(value, "");
+            textArea.setText(originalText);
             textArea.setCaretPosition(textArea.getDocument().getLength());
 
-            editingRow = row;
+            editingReference = getHistoryReferenceAtViewRow(row);
             originalRowHeight = table.getRowHeight(row);
 
             int lineHeight = textArea.getFontMetrics(textArea.getFont()).getHeight();
@@ -285,6 +304,11 @@ class HistoryTable extends HistoryReferencesTable {
 
         @Override
         public boolean stopCellEditing() {
+            if (textArea.getText().equals(originalText)) {
+                // Nothing changed, avoid writing (and possibly overwriting a newer note).
+                cancelCellEditing();
+                return true;
+            }
             restoreRowHeight();
             return super.stopCellEditing();
         }
@@ -296,11 +320,10 @@ class HistoryTable extends HistoryReferencesTable {
         }
 
         private void restoreRowHeight() {
-            if (editingRow >= 0) {
-                if (editingRow < HistoryTable.this.getRowCount()) {
-                    HistoryTable.this.setRowHeight(editingRow, originalRowHeight);
-                }
-                editingRow = -1;
+            // The table keeps the editing row up to date if rows are added, removed, or sorted.
+            int row = HistoryTable.this.getEditingRow();
+            if (row >= 0 && row < HistoryTable.this.getRowCount()) {
+                HistoryTable.this.setRowHeight(row, originalRowHeight);
             }
         }
     }
