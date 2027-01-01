@@ -22,6 +22,7 @@ package org.parosproxy.paros.core.scanner;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -31,6 +32,7 @@ import org.apache.logging.log4j.Logger;
 import org.parosproxy.paros.network.HttpHeader;
 import org.parosproxy.paros.network.HttpMessage;
 import org.zaproxy.zap.core.scanner.InputVector;
+import org.zaproxy.zap.core.scanner.InputVector.PayloadFormat;
 
 /**
  * Variant used for "multipart/form-data" POST request handling. Takes all parameters passed inside
@@ -116,6 +118,7 @@ public class VariantMultipartFormParameters implements Variant {
                 }
 
                 String name = nameMatcher.group("name");
+                int nameStart = offset + boundaryCrlf.length() + nameMatcher.start("name");
                 // Value doesn't include boundary, headerline, or double CRLF
                 String value =
                         part.replaceAll(
@@ -162,7 +165,8 @@ public class VariantMultipartFormParameters implements Variant {
                                 start,
                                 end,
                                 position,
-                                MultipartFormParameter.Type.GENERAL));
+                                MultipartFormParameter.Type.GENERAL,
+                                nameStart));
                 LOGGER.debug("Name: {} value: {}", name, valueMatcher.group("value"));
                 if (isFileParam) {
                     position -= 2;
@@ -194,7 +198,8 @@ public class VariantMultipartFormParameters implements Variant {
                                     fnStart,
                                     fnEnd,
                                     position,
-                                    MultipartFormParameter.Type.FILE_NAME));
+                                    MultipartFormParameter.Type.FILE_NAME,
+                                    nameStart));
                     // Extract the content-type
                     Matcher ctValueMatcher = CONTENTTYPE_PART_PATTERN.matcher(part);
                     ctValueMatcher.find();
@@ -223,7 +228,8 @@ public class VariantMultipartFormParameters implements Variant {
                                     ctStart,
                                     ctEnd,
                                     position,
-                                    MultipartFormParameter.Type.FILE_CONTENT_TYPE));
+                                    MultipartFormParameter.Type.FILE_CONTENT_TYPE,
+                                    nameStart));
                 }
             }
             position++;
@@ -243,6 +249,7 @@ public class VariantMultipartFormParameters implements Variant {
         return setParameter(
                 msg,
                 Collections.singletonList(originalPair.getPosition()),
+                Collections.singletonList(escapeFieldName(name)),
                 Collections.singletonList(value));
     }
 
@@ -252,6 +259,7 @@ public class VariantMultipartFormParameters implements Variant {
         return setParameter(
                 msg,
                 Collections.singletonList(originalPair.getPosition()),
+                Collections.singletonList(escapeFieldName(name)),
                 Collections.singletonList(value));
     }
 
@@ -260,13 +268,19 @@ public class VariantMultipartFormParameters implements Variant {
         this.setParameter(
                 msg,
                 inputVectors.stream().map(InputVector::getPosition).collect(Collectors.toList()),
+                inputVectors.stream().map(VariantMultipartFormParameters::getFieldName).toList(),
                 inputVectors.stream().map(InputVector::getValue).collect(Collectors.toList()));
     }
 
     private String setParameter(
-            HttpMessage msg, List<Integer> nameValuePairPositions, List<String> values) {
+            HttpMessage msg,
+            List<Integer> nameValuePairPositions,
+            List<String> names,
+            List<String> values) {
         StringBuilder newBodyBuilder = new StringBuilder(msg.getRequestBody().toString());
-        int offset = 0;
+        // The parts of the body to replace, by start position. A file has several parameters with
+        // the same name, which is replaced just once.
+        TreeMap<Integer, Replacement> replacements = new TreeMap<>();
         for (int index = 0; index < nameValuePairPositions.size(); index++) {
             int originalPosition = nameValuePairPositions.get(index);
             String value = values.get(index);
@@ -274,19 +288,50 @@ public class VariantMultipartFormParameters implements Variant {
 
             MultipartFormParameter mpPart = this.multiPartParams.get(idx);
             LOGGER.debug(
-                    "i: {} pos: {} S: {} E: {} O: {}",
+                    "i: {} pos: {} S: {} E: {}",
                     idx,
                     originalPosition,
                     mpPart.getStart(),
-                    mpPart.getEnd(),
-                    offset);
-            newBodyBuilder.replace(mpPart.getStart() + offset, mpPart.getEnd() + offset, value);
-            offset = offset + value.length() - mpPart.getEnd() + mpPart.getStart();
+                    mpPart.getEnd());
+            replacements.put(mpPart.getStart(), new Replacement(mpPart.getEnd(), value));
+
+            String name = names.get(index);
+            if (name != null && !name.equals(mpPart.getName())) {
+                int nameStart = mpPart.getNameStart();
+                replacements.put(
+                        nameStart, new Replacement(nameStart + mpPart.getName().length(), name));
+            }
         }
+        // From the end of the body, to not change the positions of the other replacements.
+        replacements
+                .descendingMap()
+                .forEach((start, r) -> newBodyBuilder.replace(start, r.end(), r.content()));
         String newBody = newBodyBuilder.toString();
         msg.getRequestBody().setBody(newBody);
         return newBody;
     }
+
+    /**
+     * Escapes the name of a field as browsers do.
+     *
+     * @see <a
+     *     href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#multipart-form-data">HTML,
+     *     Multipart form data</a>
+     */
+    private static String escapeFieldName(String name) {
+        if (name == null) {
+            return null;
+        }
+        return name.replace("\r", "%0D").replace("\n", "%0A").replace("\"", "%22");
+    }
+
+    private static String getFieldName(InputVector inputVector) {
+        return inputVector.getNamePayloadFormat() == PayloadFormat.REQUIRES_ESCAPING
+                ? escapeFieldName(inputVector.getName())
+                : inputVector.getName();
+    }
+
+    private record Replacement(int end, String content) {}
 
     private static String getBoundary(String contentTypeHeader, HttpMessage msg) {
         int index = contentTypeHeader.lastIndexOf("boundary=");

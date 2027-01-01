@@ -32,11 +32,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.parosproxy.paros.network.HttpHeader;
 import org.parosproxy.paros.network.HttpMalformedHeaderException;
 import org.parosproxy.paros.network.HttpMessage;
 import org.parosproxy.paros.network.HttpRequestHeader;
+import org.zaproxy.zap.core.scanner.InputVector;
 import org.zaproxy.zap.core.scanner.InputVector.PayloadFormat;
 import org.zaproxy.zap.core.scanner.InputVectorBuilder;
 
@@ -503,7 +505,7 @@ class VariantMultipartFormParametersUnitTest {
                         "person",
                         DEFAULT_PARAM_CONTENT,
                         1),
-                paramName,
+                "person",
                 PayloadFormat.ALREADY_ESCAPED,
                 newValue,
                 PayloadFormat.ALREADY_ESCAPED);
@@ -571,6 +573,143 @@ class VariantMultipartFormParametersUnitTest {
         // Then
         assertThat(
                 message.getRequestBody().toString(), equalTo(newMsg.getRequestBody().toString()));
+    }
+
+    @Test
+    void shouldReplaceNameAndValueOfGeneralParameter() {
+        // Given
+        VariantMultipartFormParameters variant = new VariantMultipartFormParameters();
+        HttpMessage message = createMessage();
+        variant.setMessage(message);
+        // When
+        variant.setParameter(message, variant.getParamList().get(0), "person[$ne]", "x");
+        // Then
+        assertThat(
+                message.getRequestBody().toString(),
+                is(equalTo(bodyWithNames("person[$ne]", "x", "somefile"))));
+    }
+
+    @Test
+    void shouldReplaceNameAndValueWithEscapedParameter() {
+        // Given
+        VariantMultipartFormParameters variant = new VariantMultipartFormParameters();
+        HttpMessage message = createMessage();
+        variant.setMessage(message);
+        // When
+        variant.setEscapedParameter(message, variant.getParamList().get(0), "p", "");
+        // Then
+        assertThat(
+                message.getRequestBody().toString(),
+                is(equalTo(bodyWithNames("p", "", "somefile"))));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2, 3})
+    void shouldReplaceNameOfFileParameters(int index) {
+        // Given
+        VariantMultipartFormParameters variant = new VariantMultipartFormParameters();
+        HttpMessage message = createMessage();
+        variant.setMessage(message);
+        NameValuePair param = variant.getParamList().get(index);
+        // When
+        variant.setParameter(message, param, "somefile[]", param.getValue());
+        // Then
+        assertThat(
+                message.getRequestBody().toString(),
+                is(equalTo(bodyWithNames("person", DEFAULT_PARAM_CONTENT, "somefile[]"))));
+    }
+
+    @Test
+    void shouldReplaceNamesOfSeveralParameters() {
+        // Given
+        VariantMultipartFormParameters variant = new VariantMultipartFormParameters();
+        HttpMessage message = createMessage();
+        variant.setMessage(message);
+        List<NameValuePair> params = variant.getParamList();
+        List<InputVector> vectors =
+                List.of(
+                        inputVector(params.get(3), "file2", DEFAULT_FILE_PARAM_CONTENT),
+                        inputVector(params.get(0), "longer \"name\"", "v"),
+                        inputVector(params.get(1), "file2", DEFAULT_FILE_NAME));
+        // When
+        variant.setParameters(message, vectors);
+        // Then
+        assertThat(
+                message.getRequestBody().toString(),
+                is(equalTo(bodyWithNames("longer %22name%22", "v", "file2"))));
+    }
+
+    @Test
+    void shouldReplaceNameAfterFileName() {
+        // Given
+        VariantMultipartFormParameters variant = new VariantMultipartFormParameters();
+        HttpMessage message = createBaseMessage();
+        String body =
+                """
+                --------------------------d74496d66958873e\r
+                Content-Disposition: form-data; filename="a.txt"; name="up"\r
+                Content-Type: text/plain\r
+                \r
+                data\r
+                --------------------------d74496d66958873e--\r
+                """;
+        message.setRequestBody(body);
+        variant.setMessage(message);
+        // When
+        variant.setParameter(message, variant.getParamList().get(0), "up[0]", "../b.txt");
+        // Then
+        assertThat(
+                message.getRequestBody().toString(),
+                is(
+                        equalTo(
+                                body.replace("a.txt", "../b.txt")
+                                        .replace("name=\"up\"", "name=\"up[0]\""))));
+    }
+
+    @Test
+    void shouldEscapeReplacedName() {
+        // Given
+        VariantMultipartFormParameters variant = new VariantMultipartFormParameters();
+        HttpMessage message = createMessage();
+        variant.setMessage(message);
+        // When
+        variant.setParameter(message, variant.getParamList().get(0), "a\"\r\nb%é", "v");
+        // Then
+        assertThat(
+                message.getRequestBody().toString(),
+                is(equalTo(bodyWithNames("a%22%0D%0Ab%é", "v", "somefile"))));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "person")
+    void shouldKeepNameIfNullOrTheSame(String name) {
+        // Given
+        VariantMultipartFormParameters variant = new VariantMultipartFormParameters();
+        HttpMessage message = createMessage();
+        variant.setMessage(message);
+        // When
+        variant.setParameter(message, variant.getParamList().get(0), name, "v");
+        // Then
+        assertThat(
+                message.getRequestBody().toString(),
+                is(equalTo(bodyWithNames("person", "v", "somefile"))));
+    }
+
+    private static InputVector inputVector(NameValuePair param, String name, String value) {
+        InputVectorBuilder builder = new InputVectorBuilder();
+        builder.setNameAndValue(
+                param, name, PayloadFormat.REQUIRES_ESCAPING, value, PayloadFormat.ALREADY_ESCAPED);
+        return builder.build().get(0);
+    }
+
+    private static String bodyWithNames(String name, String value, String fileParamName) {
+        return createMessage(
+                        value, DEFAULT_FILE_NAME, DEFAULT_CONTENT_TYPE, DEFAULT_FILE_PARAM_CONTENT)
+                .getRequestBody()
+                .toString()
+                .replace("name=\"person\"", "name=\"" + name + "\"")
+                .replace("name=\"somefile\"", "name=\"" + fileParamName + "\"");
     }
 
     private static HttpMessage createBaseMessage() {

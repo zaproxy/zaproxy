@@ -33,15 +33,22 @@ public class MultipartFormParameter {
     private int end;
     private int position;
     private Type type;
+    private int nameStart;
 
     public MultipartFormParameter(
             String name, String value, int start, int end, int position, Type type) {
+        this(name, value, start, end, position, type, -1);
+    }
+
+    MultipartFormParameter(
+            String name, String value, int start, int end, int position, Type type, int nameStart) {
         this.name = name;
         this.value = value;
         this.start = start;
         this.end = end;
         this.position = position;
         this.type = type;
+        this.nameStart = nameStart;
     }
 
     public String getName() {
@@ -66,5 +73,10 @@ public class MultipartFormParameter {
 
     public Type getType() {
         return type;
+    }
+
+    /** Gets the start of the name of the field in the body, or -1 if not known. */
+    int getNameStart() {
+        return nameStart;
     }
 }
