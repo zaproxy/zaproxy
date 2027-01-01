@@ -36,6 +36,7 @@ import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -192,6 +193,7 @@ public class CoreAPI extends ApiImplementor implements SessionListener {
     private static final String OTHER_FILE_UPLOAD = "fileUpload";
 
     private static final String PARAM_BASE_URL = "baseurl";
+    private static final String PARAM_HISTORY_TYPE = "historyType";
     private static final String PARAM_CONTEXT_NAME = "contextName";
     private static final String PARAM_COUNT = "count";
     private static final String PARAM_DIR = "dir";
@@ -375,9 +377,15 @@ public class CoreAPI extends ApiImplementor implements SessionListener {
                 new ApiView(
                         VIEW_MESSAGES,
                         null,
-                        new String[] {PARAM_BASE_URL, PARAM_START, PARAM_COUNT}));
+                        new String[] {
+                            PARAM_BASE_URL, PARAM_START, PARAM_COUNT, PARAM_HISTORY_TYPE
+                        }));
         this.addApiView(new ApiView(VIEW_MESSAGES_BY_ID, new String[] {PARAM_IDS}));
-        this.addApiView(new ApiView(VIEW_NUMBER_OF_MESSAGES, null, new String[] {PARAM_BASE_URL}));
+        this.addApiView(
+                new ApiView(
+                        VIEW_NUMBER_OF_MESSAGES,
+                        null,
+                        new String[] {PARAM_BASE_URL, PARAM_HISTORY_TYPE}));
         this.addApiView(new ApiView(VIEW_MODE));
         this.addApiView(new ApiView(VIEW_VERSION));
         this.addApiView(new ApiView(VIEW_EXCLUDED_FROM_PROXY));
@@ -433,7 +441,9 @@ public class CoreAPI extends ApiImplementor implements SessionListener {
                         new ApiOther(
                                 OTHER_MESSAGES_HAR,
                                 null,
-                                new String[] {PARAM_BASE_URL, PARAM_START, PARAM_COUNT})));
+                                new String[] {
+                                    PARAM_BASE_URL, PARAM_START, PARAM_COUNT, PARAM_HISTORY_TYPE
+                                })));
         this.addApiOthers(
                 depreciatedEximApi(
                         new ApiOther(OTHER_MESSAGES_HAR_BY_ID, new String[] {PARAM_IDS})));
@@ -1292,6 +1302,7 @@ public class CoreAPI extends ApiImplementor implements SessionListener {
                     this.getParam(params, PARAM_BASE_URL, (String) null),
                     this.getParam(params, PARAM_START, -1),
                     this.getParam(params, PARAM_COUNT, -1),
+                    getHistoryTypes(params),
                     new Processor<RecordHistory>() {
 
                         @Override
@@ -1310,6 +1321,7 @@ public class CoreAPI extends ApiImplementor implements SessionListener {
                     this.getParam(params, PARAM_BASE_URL, (String) null),
                     this.getParam(params, PARAM_START, -1),
                     this.getParam(params, PARAM_COUNT, -1),
+                    getHistoryTypes(params),
                     counter);
 
             result = new ApiResponseElement(name, Integer.toString(counter.getCount()));
@@ -1519,6 +1531,7 @@ public class CoreAPI extends ApiImplementor implements SessionListener {
                             this.getParam(params, PARAM_BASE_URL, (String) null),
                             this.getParam(params, PARAM_START, -1),
                             this.getParam(params, PARAM_COUNT, -1),
+                            getHistoryTypes(params),
                             rh -> addHarEntry(entries, rh));
                 }
 
@@ -1808,13 +1821,36 @@ public class CoreAPI extends ApiImplementor implements SessionListener {
         }
     }
 
+    private static int[] getHistoryTypes(JSONObject params) throws ApiException {
+        String historyTypes = params.optString(PARAM_HISTORY_TYPE, "").trim();
+        if (historyTypes.isEmpty()) {
+            return new int[0];
+        }
+        Set<Integer> types = new LinkedHashSet<>();
+        for (String historyType : historyTypes.split(",")) {
+            try {
+                types.add(Integer.valueOf(historyType.trim()));
+            } catch (NumberFormatException e) {
+                throw new ApiException(ApiException.Type.ILLEGAL_PARAMETER, PARAM_HISTORY_TYPE, e);
+            }
+        }
+        return types.stream().mapToInt(Integer::intValue).toArray();
+    }
+
     private void processHttpMessages(
-            String baseUrl, int start, int count, Processor<RecordHistory> processor)
+            String baseUrl,
+            int start,
+            int count,
+            int[] historyTypes,
+            Processor<RecordHistory> processor)
             throws ApiException {
         try {
             TableHistory tableHistory = Model.getSingleton().getDb().getTableHistory();
+            long sessionId = Model.getSingleton().getSession().getSessionId();
             List<Integer> historyIds =
-                    tableHistory.getHistoryIds(Model.getSingleton().getSession().getSessionId());
+                    historyTypes.length == 0
+                            ? tableHistory.getHistoryIds(sessionId)
+                            : tableHistory.getHistoryIdsOfHistType(sessionId, historyTypes);
 
             PaginationConstraintsChecker pcc = new PaginationConstraintsChecker(start, count);
             for (Integer id : historyIds) {
