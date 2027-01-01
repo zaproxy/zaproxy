@@ -1056,5 +1056,15 @@ return console.askYesNo(message, true);
       </exclude>
       <jreBundle jreBundleSource="none" />
     </windows>
+    <windows name="Windows ARM64" id="822" mediaFileName="${compiler:sys.shortName}_${compiler:sys.version}_${compiler:sys.platform}" installDir="${compiler:groupName}\${compiler:longName}" architecture="arm64">
+      <excludedLaunchers>
+        <launcher id="26" />
+      </excludedLaunchers>
+      <exclude>
+        <entry filesetId="671" />
+        <entry filesetId="674" />
+      </exclude>
+      <jreBundle jreBundleSource="none" />
+    </windows>
   </mediaSets>
 </install4j>
