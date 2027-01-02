@@ -640,6 +640,11 @@ public class Control extends AbstractControl implements SessionListener {
 
     @Override
     public void sessionSnapshot(Exception e) {
+        if (e == null) {
+            // The database was closed and reopened, so the extensions need to reconnect.
+            getExtensionLoader().databaseOpen(model.getDb());
+        }
+
         if (lastCallback != null) {
             lastCallback.sessionSnapshot(e);
             lastCallback = null;
