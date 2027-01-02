@@ -32,10 +32,13 @@
 // ZAP: 2022/09/08 Use format specifiers instead of concatenation when logging.
 // ZAP: 2023/01/10 Tidy up logger.
 // ZAP: 2025/03/07 Save window size regardless of state.
+// ZAP: 2026/12/13 Check the saved window position against the current screens.
 package org.parosproxy.paros.view;
 
 import java.awt.Dimension;
 import java.awt.Frame;
+import java.awt.GraphicsDevice;
+import java.awt.GraphicsEnvironment;
 import java.awt.Point;
 import java.awt.Toolkit;
 import java.awt.event.ComponentAdapter;
@@ -112,9 +115,12 @@ public class AbstractFrame extends JFrame {
         if (dim == null) {
             this.setSize(WINDOW_DEFAULT_WIDTH, WINDOW_DEFAULT_HEIGHT);
         }
-        final Point point = restoreWindowLocation();
+        final Point point = getSavedWindowLocation();
         if (point == null) {
             centerFrame();
+        } else {
+            LOGGER.debug("Restoring preference {}={},{}", PREF_WINDOW_POSITION, point.x, point.y);
+            this.setLocation(point);
         }
         restoreWindowState();
         this.addWindowStateListener(new FrameWindowStateListener());
@@ -256,32 +262,31 @@ public class AbstractFrame extends JFrame {
         }
     }
 
-    /**
-     * Loads and set the saved position preferences for this frame.
-     *
-     * @return the size of the frame OR null, if there wasn't any preference.
-     */
-    private Point restoreWindowLocation() {
-        Point result = null;
-        final String sizestr = preferences.get(prefnzPrefix + PREF_WINDOW_POSITION, null);
-        if (sizestr != null) {
-            int x = 0;
-            int y = 0;
-            final String[] sizes = sizestr.split("[,]");
-            try {
-                x = Integer.parseInt(sizes[0].trim());
-                y = Integer.parseInt(sizes[1].trim());
-            } catch (final Exception e) {
-                // ignoring, cause is prevented by default values;
-            }
-            if (x > 0 && y > 0) {
-                result = new Point(x, y);
-                LOGGER.debug(
-                        "Restoring preference {}={},{}", PREF_WINDOW_POSITION, result.x, result.y);
-                this.setLocation(result);
+    private Point getSavedWindowLocation() {
+        String position = preferences.get(prefnzPrefix + PREF_WINDOW_POSITION, null);
+        if (position == null) {
+            return null;
+        }
+        String[] coordinates = position.split(",", -1);
+        if (coordinates.length != 2) {
+            return null;
+        }
+        Point point;
+        try {
+            point =
+                    new Point(
+                            Integer.parseInt(coordinates[0].trim()),
+                            Integer.parseInt(coordinates[1].trim()));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        for (GraphicsDevice screen :
+                GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices()) {
+            if (screen.getDefaultConfiguration().getBounds().contains(point)) {
+                return point;
             }
         }
-        return result;
+        return null;
     }
 
     @Override
